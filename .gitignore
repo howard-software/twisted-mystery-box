@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+**/node_modules/
+
+# rust / anchor build artefacts
+anchor/target/
+anchor/.anchor/
+anchor/Cargo.lock.bak
+
+# generated local keys. `tmb-keypair.json` pins the program id but is a real
+# ed25519 secret, so it stays on your machine and out of the repo: the deploy
+# script regenerates target/deploy/<program>-keypair.json from it if present and
+# the program id is already pinned by declare_id! and keys/program-id.txt.
+anchor/keys/tmb-keypair.json
+anchor/keys/provider.json
+anchor/keys/backend-authority.json
+**/test-user.json
+
+# builds
+client/dist/
+**/*.log
+
+# env
+.env
+.env.local
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/

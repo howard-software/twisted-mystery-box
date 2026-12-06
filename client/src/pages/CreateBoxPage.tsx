@@ -1,0 +1,456 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { generateKeyPairSigner, type Address, type KeyPairSigner } from "@solana/kit";
+import { rpc } from "../lib/solana";
+import { api, type BasketStrategy, type BoxPlanResponse, type Category } from "../lib/api";
+import { useAppConfig } from "../lib/appConfig";
+import { useSiwsAuth } from "../hooks/useSiwsAuth";
+import { useSignAndSendTx } from "../hooks/useSignAndSendTx";
+import { useToast } from "../lib/toast";
+import { CategoryCard } from "../components/box/CategoryCard";
+import { CategoryDetails } from "../components/box/CategoryDetails";
+import { SiwsAuthGate } from "../components/wallet/SiwsAuthGate";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { Modal } from "../components/ui/Modal";
+import { LoadingBlock } from "../components/ui/Spinner";
+import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
+import { formatAmount, formatEur, formatSol } from "../lib/format";
+import { addMintSignature, buildCreateBoxTransactions, preflight } from "../lib/boxBuilder";
+
+const STRATEGIES: Array<{ id: BasketStrategy; label: string; hint: string }> = [
+  {
+    id: "random",
+    label: "Random",
+    hint: "Uniform draw from the category. Every weight is visible before you sign.",
+  },
+  {
+    id: "liquidity",
+    label: "Liquidity",
+    hint: "Weighted by 24h traded volume, weight ∝ √volume, no token above 40% — always swappable.",
+  },
+  {
+    id: "market-cap",
+    label: "Market cap",
+    hint: "The category's largest tokens, weighted by √market cap with a 40% ceiling per name.",
+  },
+];
+
+const DURATIONS = [
+  { label: "7 days", seconds: 604800 },
+  { label: "30 days", seconds: 2592000 },
+  { label: "3 months", seconds: 7776000 },
+  { label: "6 months", seconds: 15552000 },
+];
+
+export function CreateBoxPage() {
+  const navigate = useNavigate();
+  const { config, error: configError } = useAppConfig();
+  const { isAuthenticated, session } = useSiwsAuth();
+  const { sendWire, account, busy } = useSignAndSendTx();
+  const { push } = useToast();
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const [active, setActive] = useState<Category | null>(null);
+  const [eurAmount, setEurAmount] = useState("5");
+  const [boxName, setBoxName] = useState("");
+  const [duration, setDuration] = useState(DURATIONS[0]!.seconds);
+  const [prepared, setPrepared] = useState<BoxPlanResponse | null>(null);
+  const [strategy, setStrategy] = useState<BasketStrategy>("random");
+  const mintRef = useRef<KeyPairSigner | null>(null);
+  const [solPrice, setSolPrice] = useState<{ eur: number; usd: number } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .categories()
+      .then((response) => {
+        if (!cancelled) setCategories(response.categories);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setCategoriesError(caught instanceof Error ? caught.message : "categories unavailable");
+        }
+      });
+    api
+      .solPrice()
+      .then((price) => {
+        if (!cancelled) setSolPrice(price);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Order by 24h market-cap change: the best-performing category first.
+  const ordered = useMemo(
+    () =>
+      [...categories].sort((a, b) => {
+        const left = a.marketCapChange24h ?? Number.NEGATIVE_INFINITY;
+        const right = b.marketCapChange24h ?? Number.NEGATIVE_INFINITY;
+        return right - left;
+      }),
+    [categories],
+  );
+
+  const eur = Number(eurAmount);
+  const estimatedSol = useMemo(() => {
+    if (!solPrice || !Number.isFinite(eur) || eur <= 0) return null;
+    return eur / solPrice.eur;
+  }, [eur, solPrice]);
+
+  const openCategory = (category: Category) => {
+    setActive(category);
+    setPrepared(null);
+    setError(null);
+  };
+
+  const closeModal = () => {
+    setActive(null);
+    setPrepared(null);
+    setError(null);
+  };
+
+  const prepare = async () => {
+    if (!active) return;
+    setError(null);
+    if (boxName.trim().length === 0) {
+      setError("Give the box a name first.");
+      return;
+    }
+    if (!Number.isFinite(eur) || eur <= 0) {
+      setError("Enter a EUR amount above zero.");
+      return;
+    }
+    if (!session) {
+      setError("Sign in first.");
+      return;
+    }
+    setPreparing(true);
+    try {
+      // The mint is ours: we sign it when the message is assembled here.
+      const nftMint = await generateKeyPairSigner();
+      mintRef.current = nftMint;
+      const response = await api.plan(
+        {
+          name: boxName.trim(),
+          categoryId: active.id,
+          eurAmount: eur,
+          durationSecs: duration,
+          nftMint: nftMint.address,
+          strategy,
+        },
+        session.token,
+      );
+      setPrepared(response);
+      if (response.basket.source === "fallback") {
+        push("Market data is rate limited — this basket uses the offline token set", "error");
+      } else {
+        push(
+          `Basket rolled: ${response.basket.tokens.map((token) => token.symbol).join(" · ")}`,
+          "success",
+        );
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "could not prepare the box");
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const sign = async () => {
+    // Never fail silently: each precondition says what is missing.
+    if (!account) {
+      setError("Connect a wallet first.");
+      return;
+    }
+    if (!session) {
+      setError("Sign in first — the button above the basket does that.");
+      return;
+    }
+    if (!config) {
+      setError("The app config has not loaded yet — retry in a second.");
+      return;
+    }
+    if (!active) {
+      setError("Pick a category first.");
+      return;
+    }
+    if (!prepared) {
+      setError("Roll a basket first.");
+      return;
+    }
+    if (boxName.trim().length === 0) {
+      setError("Give the box a name first.");
+      return;
+    }
+    const nftMint = mintRef.current;
+    if (!nftMint) {
+      setError("Roll a basket first.");
+      return;
+    }
+    setError(null);
+    setPreparing(true);
+    try {
+      // Fees and rent come out of the wallet that signs, and a fresh local
+      // wallet starts empty — say so instead of letting the wallet throw.
+      const { value: balanceLamports } = await rpc.getBalance(account.address as Address).send();
+      if (balanceLamports < 50_000_000n) {
+        throw new Error(
+          `This wallet holds ${(Number(balanceLamports) / 1e9).toFixed(3)} SOL. ` +
+            "Airdrop 10 SOL from the surfpool bar above — the setup transactions pay rent and fees.",
+        );
+      }
+
+      // 1 — assemble the whole sequence here in the browser.
+      const transactions = await buildCreateBoxTransactions({
+        plan: prepared,
+        wallet: account.address as Address,
+        programId: config.programId as Address,
+        nftMint,
+        categoryId: active.id,
+        durationSecs: duration,
+        backendAuthority: config.backendAuthority as Address,
+      });
+
+      // 2 — wallet signs and sends every token setup transaction. Each one is
+      //     simulated first so a failure names the instruction and its logs.
+      for (const [index, setup] of transactions.setup.entries()) {
+        await preflight(setup, `Setup ${index + 1}/${transactions.setup.length}`);
+        await sendWire(setup);
+      }
+
+      // 3 — the box itself: the backend builds and signs `create_box` for the
+      //     mint we generated; we add the mint signature, the wallet adds its
+      //     own, and it goes out from here.
+      const finalized = await api.finalize({ nftMint: prepared.nftMint }, session.token);
+      const wire = await addMintSignature(finalized.transaction, nftMint);
+      await preflight(wire, "create_box");
+      await sendWire(wire);
+
+      push("Box minted — off to the marketplace", "success");
+      navigate(`/box/${prepared.nftMint}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "transaction failed");
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  return (
+    <div className="stack" style={{ gap: 26 }}>
+      <div className="page-head" style={{ marginBottom: 0 }}>
+        <div>
+          <h1 className="page-title">
+            Twist a <em>mystery box</em>
+          </h1>
+          <p className="page-sub">
+            Pick a CoinGecko category to see what it holds, then fund a box: the backend rolls 3–4
+            liquid SPL tokens from that category, swaps your SOL for them and mints the NFT.
+          </p>
+        </div>
+        <SurfpoolDevBar />
+      </div>
+
+      {configError ? <div className="empty">Cannot reach the API: {configError}</div> : null}
+
+      {categories.length === 0 && !categoriesError ? (
+        <LoadingBlock rows={3} label="Loading categories" />
+      ) : categoriesError ? (
+        <div className="empty">{categoriesError}</div>
+      ) : (
+        <div className="category-list">
+          {ordered.map((category) => (
+            <CategoryCard
+              key={category.id}
+              category={category}
+              selected={active?.id === category.id}
+              onSelect={openCategory}
+            />
+          ))}
+        </div>
+      )}
+
+      <Modal
+        open={Boolean(active)}
+        onClose={closeModal}
+        title={active?.name ?? "Create box"}
+        size="lg"
+        footer={
+          <div className="row row--between" style={{ width: "100%", gap: 12 }}>
+            <Button
+              variant="secondary"
+              onClick={() => void prepare()}
+              loading={preparing}
+              disabled={busy || (prepared ? (prepared.basket.rerollsLeft ?? 0) === 0 : false)}
+            >
+              {prepared
+                ? (prepared.basket.rerollsLeft ?? 0) > 0
+                  ? `Re-roll (${prepared.basket.rerollsLeft} left)`
+                  : "Basket locked"
+                : "Roll the basket"}
+            </Button>
+            <Button
+              onClick={() => void sign()}
+              loading={busy || preparing}
+              disabled={!isAuthenticated}
+            >
+              Sign & mint
+            </Button>
+          </div>
+        }
+      >
+        {active ? (
+          <div className="stack" style={{ gap: 20 }}>
+            <CategoryDetails category={active} />
+
+            <div className="divider" />
+
+            <Input
+              label="Box name"
+              hint={`the title on the marketplace · ${boxName.trim().length}/48`}
+              placeholder="e.g. Rate-cut rocket"
+              value={boxName}
+              onChange={(value) => {
+                setBoxName(value.slice(0, 48));
+                setPrepared(null);
+              }}
+            />
+
+            <Input
+              label="Value"
+              hint={solPrice ? `1 SOL = €${solPrice.eur.toFixed(2)}` : undefined}
+              prefix="€"
+              type="number"
+              min={1}
+              max={config?.limits.maxEur ?? 100}
+              value={eurAmount}
+              onChange={(value) => {
+                setEurAmount(value);
+                setPrepared(null);
+              }}
+            />
+
+            <div className="field">
+              <span className="field__label">
+                <span>Vesting window</span>
+                <span className="field__hint">linear unlock, same for every token</span>
+              </span>
+              <div className="segmented" role="group" aria-label="Vesting duration">
+                {DURATIONS.map((option) => (
+                  <button
+                    key={option.seconds}
+                    type="button"
+                    aria-pressed={duration === option.seconds}
+                    onClick={() => {
+                      setDuration(option.seconds);
+                      setPrepared(null);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <span className="field__label">
+                <span>Selection</span>
+                <span className="field__hint">how the tokens are picked</span>
+              </span>
+              <div className="segmented" role="group" aria-label="Basket selection">
+                {STRATEGIES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    title={option.hint}
+                    aria-pressed={strategy === option.id}
+                    onClick={() => {
+                      setStrategy(option.id);
+                      setPrepared(null);
+                      setError(null);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="tiny dim" style={{ marginTop: 8 }}>
+                {STRATEGIES.find((option) => option.id === strategy)?.hint}
+              </p>
+            </div>
+
+            <dl className="kv">
+              <dt>Estimated spend</dt>
+              <dd>{estimatedSol !== null ? formatSol(BigInt(Math.round(estimatedSol * 1e9))) : "—"}</dd>
+              <dt>Rolled tokens</dt>
+              <dd>{prepared ? prepared.basket.tokens.length : "3–4"}</dd>
+              <dt>Swap route</dt>
+              <dd>{prepared ? prepared.provider : config?.swapProvider ?? "auto"}</dd>
+            </dl>
+
+            {prepared ? (
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="row row--between">
+                  <span className="stat__label">inside this box</span>
+                  <Badge tone={prepared.basket.source === "fallback" ? "warn" : "new"}>
+                    {formatEur(Number(prepared.basket.valueUsdCents) / 100)}
+                  </Badge>
+                </div>
+                <div className="token-list">
+                  {prepared.basket.tokens.map((token) => (
+                    <div className="token-row" key={token.mint}>
+                      <span className="token-row__avatar" aria-hidden>
+                        {token.symbol.slice(0, 4)}
+                      </span>
+                      <div>
+                        <div className="token-row__symbol">{token.symbol}</div>
+                        <div className="token-row__bar">
+                          <span style={{ width: `${token.weightBps / 100}%` }} />
+                        </div>
+                        <div className="dim tiny" style={{ marginTop: 5 }}>
+                          {formatAmount(token.amount, token.decimals, 4)} ·{" "}
+                          {(token.weightBps / 100).toFixed(0)}% weight
+                        </div>
+                      </div>
+                      <div className="token-row__amount">
+                        {formatEur(
+                          (Number(token.inputLamports) / 1e9) * prepared.basket.solPriceEur,
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {prepared && (prepared.basket.rerollsLeft ?? 0) === 0 ? (
+              <p className="tiny dim">
+                Baskets are cached for five minutes so the roll cannot be farmed — change the
+                amount or wait for the window to reopen.
+              </p>
+            ) : null}
+
+            {error ? (
+              <p className="small" style={{ color: "var(--red)" }}>
+                {error}
+              </p>
+            ) : null}
+
+            {!isAuthenticated ? (
+              <SiwsAuthGate
+                title="Sign in to mint"
+                description="The backend co-signs every create_box transaction, so it needs to know who you are."
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

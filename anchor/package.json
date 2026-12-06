@@ -1,0 +1,13 @@
+{
+  "name": "twisted-mystery-box-anchor-scripts",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Deployment + initialisation scripts for the Twisted Mystery Box Anchor program",
+  "type": "commonjs",
+  "scripts": {
+    "init": "node scripts/init-config.cjs"
+  },
+  "dependencies": {
+    "@solana/kit": "8.6.0"
+  }
+}

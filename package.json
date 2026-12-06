@@ -1,0 +1,21 @@
+{
+  "name": "twisted-mystery-box",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Gamified token streaming and NFT marketplace on Solana (Anchor + Bun + React, local Surfpool stack)",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "up": "docker compose up --build",
+    "down": "docker compose down -v",
+    "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
+    "build:client": "npm run build --workspace client",
+    "smoke": "docker compose exec server bun run scripts/smoke.ts"
+  },
+  "engines": {
+    "node": ">=20.18.0"
+  }
+}

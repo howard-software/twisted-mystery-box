@@ -1,0 +1,122 @@
+name: twisted-mystery-box
+
+services:
+  # ---------------------------------------------------------------------------
+  # Local Solana validator that forks mainnet on demand: CoinGecko SPL mints and
+  # the Jupiter/Raydium/Orca pools behind them are cloned just in time.
+  # ---------------------------------------------------------------------------
+  surfpool:
+    image: surfpool/surfpool:latest
+    command:
+      - start
+      - --host=0.0.0.0
+      - --port=8899
+      - --ws-port=8900
+      - --network=mainnet
+      - --no-tui
+      - --no-studio
+      - --no-deploy
+      - --airdrop-amount=0
+    ports:
+      - "8899:8899" # JSON-RPC (point Phantom/Backpack here)
+      - "8900:8900" # WebSocket
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8899'"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+      start_period: 3s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Builds + deploys the Anchor program, initialises GlobalConfig, publishes
+  # /shared/program.json for the other services. Exits when done.
+  # ---------------------------------------------------------------------------
+  anchor-deployer:
+    build:
+      context: .
+      dockerfile: anchor/Dockerfile
+    depends_on:
+      surfpool:
+        condition: service_healthy
+    environment:
+      RPC_URL: http://surfpool:8899
+      SHARED_DIR: /shared
+      # Left empty on purpose: the bootstrap script then generates random keys
+      # on first run. They are cached in KEY_DIR on the shared volume - a seed
+      # is a private key in disguise (sha256(seed)), so none ships in this file.
+      KEY_DIR: /shared/keys
+      PROVIDER_SEED: ${PROVIDER_SEED:-}
+      BACKEND_AUTHORITY_SEED: ${BACKEND_AUTHORITY_SEED:-}
+    volumes:
+      - shared:/shared
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Bun API: SIWS auth, CoinGecko baskets, Jupiter swaps, co-signed create_box,
+  # marketplace indexer, Surfpool dev helpers.
+  # ---------------------------------------------------------------------------
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    depends_on:
+      anchor-deployer:
+        condition: service_completed_successfully
+    environment:
+      PORT: "3001"
+      HOST: 0.0.0.0
+      RPC_URL: http://surfpool:8899
+      PROGRAM_SHARED_PATH: /shared/program.json
+      BACKEND_KEY_PATH: /shared/backend-authority.json
+      SERVER_STATE_DIR: /shared
+      # Empty -> a random secret per boot (sessions do not survive restarts).
+      # Set a strong value for any deployment that is not this laptop.
+      JWT_SECRET: ${JWT_SECRET:-}
+      SWAP_PROVIDER: ${SWAP_PROVIDER:-auto}
+      JUPITER_API_URL: ${JUPITER_API_URL:-https://lite-api.jup.ag/swap/v1}
+      JUPITER_API_KEY: ${JUPITER_API_KEY:-}
+      COINGECKO_API_URL: ${COINGECKO_API_URL:-https://api.coingecko.com/api/v3}
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+      TEST_USER_AIRDROP_SOL: ${TEST_USER_AIRDROP_SOL:-50}
+      # Browser origins allowed to call the API (narrow by default).
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://127.0.0.1:5173}
+      # This is the local demo stack and the UI ships a dev bar that needs it.
+      # Set DEV_TOOLS=false for anything that is not a throwaway validator.
+      DEV_TOOLS: ${DEV_TOOLS:-true}
+    ports:
+      # Loopback only: /api/dev/signer hands the browser a funded private key.
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - shared:/shared
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bun -e "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Vite dev server. Browser talks to RPC on localhost:8899 and the API on
+  # localhost:3001, so it stays same-origin-free but still works from the host.
+  # ---------------------------------------------------------------------------
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:3001}
+      VITE_RPC_URL: ${VITE_RPC_URL:-http://localhost:8899}
+    ports:
+      - "5173:5173"
+    restart: unless-stopped
+
+volumes:
+  shared:

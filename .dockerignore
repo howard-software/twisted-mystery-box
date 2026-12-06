@@ -1,0 +1,13 @@
+**/node_modules
+**/target
+**/dist
+**/.vite
+**/.git
+**/*.log
+.env
+.env.local
+
+# never bake generated private keys into an image
+anchor/keys/provider.json
+anchor/keys/backend-authority.json
+**/test-user.json

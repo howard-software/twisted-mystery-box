@@ -1,0 +1,29 @@
+{
+  "name": "twisted-mystery-box-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "smoke": "bun run scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.18.0",
+    "@solana-program/token-2022": "^0.20.2",
+    "@solana/keys": "8.6.0",
+    "@solana/kit": "8.6.0",
+    "@solana/rpc": "8.6.0",
+    "@solana/signers": "8.6.0",
+    "@solana/transactions": "8.6.0",
+    "hono": "^4.13.23",
+    "jose": "^6.3.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.9.3"
+  }
+}
