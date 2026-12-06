@@ -9,6 +9,13 @@ import { useSignAndSendTx } from "../hooks/useSignAndSendTx";
 import { useToast } from "../lib/toast";
 import { CategoryCard } from "../components/box/CategoryCard";
 import { CategoryDetails } from "../components/box/CategoryDetails";
+import { TokenInfoPopover } from "../components/box/TokenInfoPopover";
+import {
+  CustomTokenPicker,
+  MAX_CUSTOM_TOKENS,
+  MIN_CUSTOM_TOKENS,
+  type CustomPick,
+} from "../components/box/CustomTokenPicker";
 import { SiwsAuthGate } from "../components/wallet/SiwsAuthGate";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -18,6 +25,7 @@ import { LoadingBlock } from "../components/ui/Spinner";
 import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
 import { formatAmount, formatEur, formatSol } from "../lib/format";
 import { addMintSignature, buildCreateBoxTransactions, preflight } from "../lib/boxBuilder";
+import { setSigningContext } from "../lib/signRequests";
 
 const STRATEGIES: Array<{ id: BasketStrategy; label: string; hint: string }> = [
   {
@@ -54,6 +62,8 @@ export function CreateBoxPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [active, setActive] = useState<Category | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [selections, setSelections] = useState<CustomPick[]>([]);
   const [eurAmount, setEurAmount] = useState("5");
   const [boxName, setBoxName] = useState("");
   const [duration, setDuration] = useState(DURATIONS[0]!.seconds);
@@ -98,7 +108,12 @@ export function CreateBoxPage() {
     [categories],
   );
 
-  const eur = Number(eurAmount);
+  const customTotal = useMemo(
+    () => selections.reduce((sum, entry) => sum + (Number(entry.eur) || 0), 0),
+    [selections],
+  );
+  // A custom box has no value field: its value is the sum of the token amounts.
+  const eur = customOpen ? customTotal : Number(eurAmount);
   const estimatedSol = useMemo(() => {
     if (!solPrice || !Number.isFinite(eur) || eur <= 0) return null;
     return eur / solPrice.eur;
@@ -106,24 +121,42 @@ export function CreateBoxPage() {
 
   const openCategory = (category: Category) => {
     setActive(category);
+    setCustomOpen(false);
+    setPrepared(null);
+    setError(null);
+  };
+
+  const openCustom = () => {
+    setActive(null);
+    setCustomOpen(true);
     setPrepared(null);
     setError(null);
   };
 
   const closeModal = () => {
     setActive(null);
+    setCustomOpen(false);
     setPrepared(null);
     setError(null);
   };
 
   const prepare = async () => {
-    if (!active) return;
+    if (!active && !customOpen) return;
     setError(null);
     if (boxName.trim().length === 0) {
       setError("Give the box a name first.");
       return;
     }
-    if (!Number.isFinite(eur) || eur <= 0) {
+    if (customOpen) {
+      if (selections.length < MIN_CUSTOM_TOKENS || selections.length > MAX_CUSTOM_TOKENS) {
+        setError(`A custom box holds ${MIN_CUSTOM_TOKENS}–${MAX_CUSTOM_TOKENS} tokens.`);
+        return;
+      }
+      if (selections.some((entry) => !Number.isFinite(Number(entry.eur)) || Number(entry.eur) <= 0)) {
+        setError("Give every token a euro amount above zero.");
+        return;
+      }
+    } else if (!Number.isFinite(eur) || eur <= 0) {
       setError("Enter a EUR amount above zero.");
       return;
     }
@@ -139,11 +172,14 @@ export function CreateBoxPage() {
       const response = await api.plan(
         {
           name: boxName.trim(),
-          categoryId: active.id,
+          categoryId: customOpen ? "custom" : (active as Category).id,
           eurAmount: eur,
           durationSecs: duration,
           nftMint: nftMint.address,
-          strategy,
+          strategy: customOpen ? undefined : strategy,
+          tokens: customOpen
+            ? selections.map((entry) => ({ mint: entry.mint, eur: Number(entry.eur) }))
+            : undefined,
         },
         session.token,
       );
@@ -152,7 +188,9 @@ export function CreateBoxPage() {
         push("Market data is rate limited — this basket uses the offline token set", "error");
       } else {
         push(
-          `Basket rolled: ${response.basket.tokens.map((token) => token.symbol).join(" · ")}`,
+          `${customOpen ? "Route priced" : "Basket rolled"}: ${response.basket.tokens
+            .map((token) => token.symbol)
+            .join(" · ")}`,
           "success",
         );
       }
@@ -177,8 +215,8 @@ export function CreateBoxPage() {
       setError("The app config has not loaded yet — retry in a second.");
       return;
     }
-    if (!active) {
-      setError("Pick a category first.");
+    if (!active && !customOpen) {
+      setError("Pick a category or build a custom box first.");
       return;
     }
     if (!prepared) {
@@ -213,15 +251,19 @@ export function CreateBoxPage() {
         wallet: account.address as Address,
         programId: config.programId as Address,
         nftMint,
-        categoryId: active.id,
+        categoryId: customOpen ? "custom" : (active as Category).id,
         durationSecs: duration,
         backendAuthority: config.backendAuthority as Address,
       });
 
       // 2 — wallet signs and sends every token setup transaction. Each one is
       //     simulated first so a failure names the instruction and its logs.
+      const total = transactions.setup.length + 1;
       for (const [index, setup] of transactions.setup.entries()) {
         await preflight(setup, `Setup ${index + 1}/${transactions.setup.length}`);
+        setSigningContext(
+          `Setup transaction ${index + 1} of ${total} · ${prepared.basket.provider} route`,
+        );
         await sendWire(setup);
       }
 
@@ -231,6 +273,7 @@ export function CreateBoxPage() {
       const finalized = await api.finalize({ nftMint: prepared.nftMint }, session.token);
       const wire = await addMintSignature(finalized.transaction, nftMint);
       await preflight(wire, "create_box");
+      setSigningContext(`Final step ${total} of ${total} · mint the box`);
       await sendWire(wire);
 
       push("Box minted — off to the marketplace", "success");
@@ -238,6 +281,7 @@ export function CreateBoxPage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "transaction failed");
     } finally {
+      setSigningContext(null);
       setPreparing(false);
     }
   };
@@ -250,14 +294,28 @@ export function CreateBoxPage() {
             Twist a <em>mystery box</em>
           </h1>
           <p className="page-sub">
-            Pick a CoinGecko category to see what it holds, then fund a box: the backend rolls 3–4
-            liquid SPL tokens from that category, swaps your SOL for them and mints the NFT.
+            Pick a CoinGecko category to see what it holds, or build your own box from the token
+            list. Either way the backend swaps your SOL for 3–4 liquid SPL tokens and mints the NFT.
           </p>
         </div>
         <SurfpoolDevBar />
       </div>
 
       {configError ? <div className="empty">Cannot reach the API: {configError}</div> : null}
+
+      <button type="button" className="custom-card" onClick={openCustom}>
+        <span className="custom-card__mark" aria-hidden>
+          ✶
+        </span>
+        <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+          <span className="custom-card__title">Build a custom box</span>
+          <span className="tiny dim">
+            Pick any {MIN_CUSTOM_TOKENS}–{MAX_CUSTOM_TOKENS} tokens from the CoinGecko-backed list,
+            set how many euro go behind each, keep the same vesting and mint options.
+          </span>
+        </span>
+        <span className="custom-card__cta">Start →</span>
+      </button>
 
       {categories.length === 0 && !categoriesError ? (
         <LoadingBlock rows={3} label="Loading categories" />
@@ -277,9 +335,9 @@ export function CreateBoxPage() {
       )}
 
       <Modal
-        open={Boolean(active)}
+        open={Boolean(active) || customOpen}
         onClose={closeModal}
-        title={active?.name ?? "Create box"}
+        title={customOpen ? "Custom box" : active?.name ?? "Create box"}
         size="lg"
         footer={
           <div className="row row--between" style={{ width: "100%", gap: 12 }}>
@@ -287,13 +345,20 @@ export function CreateBoxPage() {
               variant="secondary"
               onClick={() => void prepare()}
               loading={preparing}
-              disabled={busy || (prepared ? (prepared.basket.rerollsLeft ?? 0) === 0 : false)}
+              disabled={
+                busy ||
+                (customOpen ? false : prepared ? (prepared.basket.rerollsLeft ?? 0) === 0 : false)
+              }
             >
-              {prepared
-                ? (prepared.basket.rerollsLeft ?? 0) > 0
-                  ? `Re-roll (${prepared.basket.rerollsLeft} left)`
-                  : "Basket locked"
-                : "Roll the basket"}
+              {customOpen
+                ? prepared
+                  ? "Re-price route"
+                  : "Price the route"
+                : prepared
+                  ? (prepared.basket.rerollsLeft ?? 0) > 0
+                    ? `Re-roll (${prepared.basket.rerollsLeft} left)`
+                    : "Basket locked"
+                  : "Roll the basket"}
             </Button>
             <Button
               onClick={() => void sign()}
@@ -305,9 +370,20 @@ export function CreateBoxPage() {
           </div>
         }
       >
-        {active ? (
+        {active || customOpen ? (
           <div className="stack" style={{ gap: 20 }}>
-            <CategoryDetails category={active} />
+            {customOpen ? (
+              <CustomTokenPicker
+                selections={selections}
+                onChange={(next) => {
+                  setSelections(next);
+                  setPrepared(null);
+                }}
+                maxEur={config?.limits.maxEur ?? 100}
+              />
+            ) : (
+              <CategoryDetails category={active as Category} />
+            )}
 
             <div className="divider" />
 
@@ -322,19 +398,37 @@ export function CreateBoxPage() {
               }}
             />
 
-            <Input
-              label="Value"
-              hint={solPrice ? `1 SOL = €${solPrice.eur.toFixed(2)}` : undefined}
-              prefix="€"
-              type="number"
-              min={1}
-              max={config?.limits.maxEur ?? 100}
-              value={eurAmount}
-              onChange={(value) => {
-                setEurAmount(value);
-                setPrepared(null);
-              }}
-            />
+            {customOpen ? (
+              <div className="field">
+                <span className="field__label">
+                  <span>Value</span>
+                  <span className="field__hint">
+                    {solPrice ? `1 SOL = €${solPrice.eur.toFixed(2)}` : "sum of the token amounts"}
+                  </span>
+                </span>
+                <div className="custom-total">
+                  <span className="mono">{formatEur(customTotal)}</span>
+                  <span className="tiny dim">
+                    {selections.length} token{selections.length === 1 ? "" : "s"} ·{" "}
+                    {estimatedSol !== null ? formatSol(BigInt(Math.round(estimatedSol * 1e9))) : "—"}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <Input
+                label="Value"
+                hint={solPrice ? `1 SOL = €${solPrice.eur.toFixed(2)}` : undefined}
+                prefix="€"
+                type="number"
+                min={1}
+                max={config?.limits.maxEur ?? 100}
+                value={eurAmount}
+                onChange={(value) => {
+                  setEurAmount(value);
+                  setPrepared(null);
+                }}
+              />
+            )}
 
             <div className="field">
               <span className="field__label">
@@ -358,6 +452,7 @@ export function CreateBoxPage() {
               </div>
             </div>
 
+            {customOpen ? null : (
             <div className="field">
               <span className="field__label">
                 <span>Selection</span>
@@ -384,11 +479,12 @@ export function CreateBoxPage() {
                 {STRATEGIES.find((option) => option.id === strategy)?.hint}
               </p>
             </div>
+            )}
 
             <dl className="kv">
               <dt>Estimated spend</dt>
               <dd>{estimatedSol !== null ? formatSol(BigInt(Math.round(estimatedSol * 1e9))) : "—"}</dd>
-              <dt>Rolled tokens</dt>
+              <dt>{customOpen ? "Tokens" : "Rolled tokens"}</dt>
               <dd>{prepared ? prepared.basket.tokens.length : "3–4"}</dd>
               <dt>Swap route</dt>
               <dd>{prepared ? prepared.provider : config?.swapProvider ?? "auto"}</dd>
@@ -404,20 +500,26 @@ export function CreateBoxPage() {
                 </div>
                 <div className="token-list">
                   {prepared.basket.tokens.map((token) => (
-                    <div className="token-row" key={token.mint}>
-                      <span className="token-row__avatar" aria-hidden>
-                        {token.symbol.slice(0, 4)}
-                      </span>
-                      <div>
-                        <div className="token-row__symbol">{token.symbol}</div>
-                        <div className="token-row__bar">
-                          <span style={{ width: `${token.weightBps / 100}%` }} />
+                    <div className="token-row token-row--clickable" key={token.mint}>
+                      <TokenInfoPopover
+                        mint={token.mint}
+                        symbol={token.symbol}
+                        className="token-row__trigger"
+                      >
+                        <span className="token-row__avatar" aria-hidden>
+                          {token.symbol.slice(0, 4)}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="token-row__symbol">{token.symbol}</div>
+                          <div className="token-row__bar">
+                            <span style={{ width: `${token.weightBps / 100}%` }} />
+                          </div>
+                          <div className="dim tiny" style={{ marginTop: 5 }}>
+                            {formatAmount(token.amount, token.decimals, 4)} ·{" "}
+                            {(token.weightBps / 100).toFixed(0)}% weight
+                          </div>
                         </div>
-                        <div className="dim tiny" style={{ marginTop: 5 }}>
-                          {formatAmount(token.amount, token.decimals, 4)} ·{" "}
-                          {(token.weightBps / 100).toFixed(0)}% weight
-                        </div>
-                      </div>
+                      </TokenInfoPopover>
                       <div className="token-row__amount">
                         {formatEur(
                           (Number(token.inputLamports) / 1e9) * prepared.basket.solPriceEur,
@@ -429,7 +531,7 @@ export function CreateBoxPage() {
               </div>
             ) : null}
 
-            {prepared && (prepared.basket.rerollsLeft ?? 0) === 0 ? (
+            {prepared && !customOpen && (prepared.basket.rerollsLeft ?? 0) === 0 ? (
               <p className="tiny dim">
                 Baskets are cached for five minutes so the roll cannot be farmed — change the
                 amount or wait for the window to reopen.

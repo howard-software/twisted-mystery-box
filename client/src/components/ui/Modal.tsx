@@ -25,6 +25,11 @@ export function Modal({ open, onClose, title, children, footer, size = "md" }: M
     if (!open) return;
     previouslyFocused.current = document.activeElement as HTMLElement | null;
     const onKeyDown = (event: KeyboardEvent) => {
+      // Stacked dialogs (a confirmation over a form) are portaled in order, so
+      // only the last one is on top: let it own Escape and the Tab trap.
+      const panels = document.querySelectorAll<HTMLElement>(".modal");
+      if (panels.length > 1 && panels[panels.length - 1] !== panelRef.current) return;
+
       if (event.key === "Escape") {
         event.stopPropagation();
         onCloseRef.current();

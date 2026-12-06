@@ -1,0 +1,63 @@
+# Public demo override: one hostname behind Caddy (automatic TLS).
+#
+#   DEMO_HOST=demo.example.com docker compose \
+#     -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+#
+# Differences from the local stack:
+#   * nothing but Caddy is published; the API, the RPC and the Vite server are
+#     reachable only through https://${DEMO_HOST} (paths /api, /rpc, /)
+#   * the browser is told the public URLs at container start, because the client
+#     is a Vite dev server that resolves VITE_* from its environment
+#   * Vite's Host-header allowlist is set to the same hostname
+#
+# DEMO_HOST has no default on purpose: a wrong value silently yields a broken
+# deployment (the client would fall back to localhost), so compose refuses to
+# start without it.
+name: twisted-mystery-box
+
+services:
+  surfpool:
+    # Only Caddy needs to reach it. Add "127.0.0.1:8899:8899" back temporarily
+    # if you want to poke the RPC from the server's shell.
+    ports: !reset []
+
+  server:
+    ports: !reset []
+    environment:
+      # Requests through the proxy are same-origin, but a wallet popup can still
+      # send one; this is the origin we trust.
+      CORS_ORIGIN: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}
+      SIWS_DOMAIN: ${DEMO_HOST:?set DEMO_HOST to the public hostname}
+      SIWS_URI: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}
+      # Unset -> random per boot (sessions drop on restart). Set it for a demo
+      # you keep running: JWT_SECRET=$(openssl rand -hex 32)
+      JWT_SECRET: ${JWT_SECRET:-}
+
+  client:
+    ports: !reset []
+    environment:
+      VITE_API_URL: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}/api
+      VITE_RPC_URL: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}/rpc
+      CLIENT_ALLOWED_HOSTS: ${DEMO_HOST:?set DEMO_HOST to the public hostname}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - client
+      - server
+      - surfpool
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DEMO_HOST: ${DEMO_HOST:?set DEMO_HOST to the public hostname}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -495,6 +495,157 @@ export async function getTokenMeta(mints: string[]): Promise<Map<string, TokenMe
   return result;
 }
 
+/** Everything the create flow shows about one token, in euro and USD. */
+export interface TokenProfile {
+  mint: string;
+  id: string | null;
+  /** "contract" when CoinGecko tracks this exact mint, "symbol" when only the coin. */
+  matchedBy: "contract" | "symbol";
+  symbol: string;
+  name: string;
+  image: string | null;
+  priceEur: number | null;
+  priceUsd: number | null;
+  marketCapEur: number | null;
+  volume24hEur: number | null;
+  rank: number | null;
+  change1h: number | null;
+  change24h: number | null;
+  change7d: number | null;
+  change30d: number | null;
+  change1y: number | null;
+  high24hEur: number | null;
+  low24hEur: number | null;
+  athEur: number | null;
+  athChangePct: number | null;
+  athDate: string | null;
+  updatedAt: string | null;
+}
+
+type CoinDetail = {
+  id?: string;
+  symbol?: string;
+  name?: string;
+  image?: { small?: string; large?: string };
+  market_cap_rank?: number | null;
+  last_updated?: string;
+  market_data?: {
+    current_price?: Record<string, number | null>;
+    market_cap?: Record<string, number | null>;
+    total_volume?: Record<string, number | null>;
+    price_change_percentage_1h_in_currency?: Record<string, number | null>;
+    price_change_percentage_24h_in_currency?: Record<string, number | null>;
+    price_change_percentage_7d_in_currency?: Record<string, number | null>;
+    price_change_percentage_30d_in_currency?: Record<string, number | null>;
+    price_change_percentage_1y_in_currency?: Record<string, number | null>;
+    high_24h?: Record<string, number | null>;
+    low_24h?: Record<string, number | null>;
+    ath?: Record<string, number | null>;
+    ath_change_percentage?: Record<string, number | null>;
+    ath_date?: Record<string, string | null>;
+  };
+};
+
+function num(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * One CoinGecko coin object for a mint, trimmed to what the popover shows.
+ * `contract` accepts a Solana mint directly, so no id lookup is needed.
+ */
+export async function getTokenProfile(
+  mint: string,
+  symbolHint?: string,
+): Promise<TokenProfile | null> {
+  const cached = cacheGet<TokenProfile>(`profile:${mint}`);
+  if (cached) return cached;
+
+  try {
+    const detail = await getJson<CoinDetail>(`/coins/solana/contract/${mint}`, {
+      localization: "false",
+      tickers: "false",
+      market_data: "true",
+      community_data: "false",
+      developer_data: "false",
+      sparkline: "false",
+    });
+    return cacheSet(`profile:${mint}`, mapDetail(mint, detail, "contract"), 60_000);
+  } catch (error) {
+    // Many demo fixtures are placeholder mints whose symbol mirrors a real
+    // coin. Fall back to that coin by symbol, and say so in the payload.
+    const bySymbol = await profileBySymbol(mint, symbolHint);
+    if (bySymbol) return bySymbol;
+    noteFallback(error);
+    return null;
+  }
+}
+
+function mapDetail(mint: string, detail: CoinDetail, matchedBy: "contract" | "symbol"): TokenProfile {
+  const data = detail.market_data ?? {};
+  return {
+    mint,
+    id: detail.id ?? null,
+    matchedBy,
+    symbol: (detail.symbol ?? "").toUpperCase() || `${mint.slice(0, 4)}…${mint.slice(-3)}`,
+    name: detail.name ?? "Unknown SPL token",
+    image: detail.image?.small ?? detail.image?.large ?? null,
+    priceEur: num(data.current_price?.eur),
+    priceUsd: num(data.current_price?.usd),
+    marketCapEur: num(data.market_cap?.eur),
+    volume24hEur: num(data.total_volume?.eur),
+    rank: num(detail.market_cap_rank),
+    change1h: num(data.price_change_percentage_1h_in_currency?.eur),
+    change24h: num(data.price_change_percentage_24h_in_currency?.eur),
+    change7d: num(data.price_change_percentage_7d_in_currency?.eur),
+    change30d: num(data.price_change_percentage_30d_in_currency?.eur),
+    change1y: num(data.price_change_percentage_1y_in_currency?.eur),
+    high24hEur: num(data.high_24h?.eur),
+    low24hEur: num(data.low_24h?.eur),
+    athEur: num(data.ath?.eur),
+    athChangePct: num(data.ath_change_percentage?.eur),
+    athDate: data.ath_date?.eur ?? null,
+    updatedAt: detail.last_updated ?? null,
+  };
+}
+
+/**
+ * Look the token up by symbol when CoinGecko does not list the mint itself.
+ * Only an exact ticker match counts; a near miss would put another coin's
+ * numbers under this symbol.
+ */
+async function profileBySymbol(mint: string, symbolHint?: string): Promise<TokenProfile | null> {
+  try {
+    let symbol = symbolHint?.trim() || "";
+    if (!symbol) {
+      const meta = (await getTokenMeta([mint])).get(mint);
+      symbol = meta?.symbol?.trim() ?? "";
+    }
+    // getTokenMeta's own fallback is a truncated mint, not a real ticker.
+    if (!symbol || symbol.includes("…")) return null;
+
+    const search = await getJson<{
+      coins?: Array<{ id?: string; symbol?: string }>;
+    }>("/search", { query: symbol });
+    const match = (search.coins ?? []).find(
+      (coin) => (coin.symbol ?? "").toLowerCase() === symbol.toLowerCase() && coin.id,
+    );
+    if (!match?.id) return null;
+
+    const detail = await getJson<CoinDetail>(`/coins/${match.id}`, {
+      localization: "false",
+      tickers: "false",
+      market_data: "true",
+      community_data: "false",
+      developer_data: "false",
+      sparkline: "false",
+    });
+    return cacheSet(`profile:${mint}`, mapDetail(mint, detail, "symbol"), 60_000);
+  } catch {
+    return null;
+  }
+}
+
 export function rememberTokenMeta(meta: TokenMeta): void {
   cacheSet(`meta:${meta.mint}`, meta);
 }

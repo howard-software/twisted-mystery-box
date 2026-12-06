@@ -30,12 +30,14 @@ import {
   formatUsd,
   shortenAddress,
 } from "../lib/format";
+import { useSolPrice } from "../hooks/useSolPrice";
 
 export function BoxDetailPage() {
   const { nftMint = "" } = useParams();
   const { config } = useAppConfig();
   const { account } = useWallet();
   const { session } = useSiwsAuth();
+  const { price: solPrice } = useSolPrice();
   const { sendInstructions, busy } = useSignAndSendTx();
   const { push } = useToast();
 
@@ -223,7 +225,16 @@ export function BoxDetailPage() {
                 <dt>Started</dt>
                 <dd>{box.startTs ? formatDate(box.startTs) : "—"}</dd>
                 <dt>Top bid</dt>
-                <dd>{box.highestBidLamports === "0" ? "—" : formatSol(box.highestBidLamports, 3)}</dd>
+                <dd>
+                  {box.highestBidLamports === "0"
+                    ? "—"
+                    : solPrice
+                      ? `€${((Number(box.highestBidLamports) / 1e9) * solPrice.eur).toFixed(2)}`
+                      : formatSol(box.highestBidLamports, 3)}
+                  {box.highestBidLamports === "0" ? null : (
+                    <span className="dim tiny"> · {formatSol(box.highestBidLamports, 3)}</span>
+                  )}
+                </dd>
               </dl>
             </CardBody>
           </Card>

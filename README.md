@@ -23,6 +23,11 @@ docker compose up --build
 | Solana RPC          | http://localhost:8899 (WS 8900)       | Surfpool, mainnet fork                     |
 | Program             | `9vSvZpgxyPmox8WnyKYSD9GneWqt7HtgEx28hAtdPLjU` | the reference deployment; `declare_id!` |
 
+Four screens: **Marketplace** (browse and bid), **Create box**, **My wallet** (everything the
+connected wallet holds — NFTs with artwork resolved from Metaplex or Token-2022 metadata when the
+mint has it, plus token balances and boxes) and **Blockchain** (Surfpool slot, epoch, TPS, fee and
+version, with the last dozen program transactions, refreshed every 6s).
+
 The API logs a **manual testing wallet** on boot — public key, base58 private key and the 64-byte
 keypair array — already funded with 50 SOL on the local validator:
 
@@ -37,8 +42,22 @@ keypair array — already funded with 50 SOL on the local validator:
 ──────────────────────────────────────────────────────────────────────────────
 ```
 
-Import the base58 key into Phantom / Backpack / Solflare, point the wallet's RPC at
-`http://localhost:8899`, and the whole app works end to end from the browser.
+Import the base58 key into Phantom / Backpack, point the wallet's RPC at
+`http://localhost:8899`, and the whole app works end to end from the browser. Solflare is
+deliberately left out of the connect modal: it resolves its own cluster and has no
+custom-RPC option, so it can only fail against a local validator.
+
+The easier path is the connect modal's **local wallets**: "Create a local wallet" mints an
+ed25519 keypair in the browser, funds it from Surfpool (10 SOL), and keeps it in
+`localStorage` under `tmb.localWallets.v1`, so it is offered again on the next visit
+(alongside a delete button per wallet). Those keys exist only in that browser — clearing
+site data loses them, and anything running on the origin can read them.
+
+Because a local wallet has no extension popup, the app renders the confirmation itself:
+every signature and every transaction opens a dialog that names the action ("Create a
+mystery box", "Claim vested tokens", …), lists the decoded instructions, the fee and the
+signer count, and refuses to sign if you hit Reject. Multi-step flows label each prompt
+("Setup transaction 1 of 4"). A rejection surfaces as an inline error and nothing is sent.
 
 To rerun from scratch (fresh chain state):
 
@@ -47,6 +66,50 @@ docker compose down -v && docker compose up --build
 ```
 
 ---
+
+## Demo on a server
+
+The compose stack is localhost-shaped by default: the browser is told
+`http://localhost:3001` and `http://localhost:8899`, and only the API loopback port is
+published. `docker-compose.demo.yml` puts one public hostname in front of everything with
+[Caddy](https://caddyserver.com) doing TLS:
+
+```bash
+DEMO_HOST=demo.example.com JWT_SECRET=$(openssl rand -hex 32) \
+  docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+```
+
+Caddy then serves:
+
+| Path   | Backend        | Notes                                              |
+| ------ | -------------- | -------------------------------------------------- |
+| `/`    | client:5173    | Vite dev server, HMR websocket included            |
+| `/api` | server:3001    | prefix preserved, the API routes live at `/api/*`  |
+| `/rpc` | surfpool:8899  | prefix stripped; this is the browser's chain access |
+
+Only 80/443 are published; the API, Vite and Surfpool ports stop being reachable from
+outside. `VITE_API_URL`, `VITE_RPC_URL`, `CORS_ORIGIN`, `SIWS_DOMAIN`, `SIWS_URI` and
+Vite's Host allowlist are all derived from `DEMO_HOST`, so there is one variable to get
+right. Surfpool does not need a public port: the browser reaches it through `/rpc`, which
+is also why a wallet only has to be pointed at `https://DEMO_HOST/rpc`.
+
+Requirements: an A/AAAA record for `DEMO_HOST` pointing at the machine, inbound 80+443,
+and **outbound HTTPS** — Surfpool forks mainnet and clones accounts (CoinGecko mints,
+Jupiter pools) on demand, so it cannot run air-gapped.
+
+Things to know before pointing people at it:
+
+* `DEV_TOOLS=true` is what lets a visitor drive the app without a wallet ("Create a local
+  wallet" mints a keypair in their browser and funds it via `/api/dev/airdrop`). It also means
+  `/api/dev/signer` hands the seeded test wallet to anyone who asks, and `/rpc` exposes
+  Surfpool's admin RPC methods. Fine for a throwaway fork demo, not for anything holding value.
+* The chain is in memory. Every `docker compose up` (or container restart) wipes it and
+  redeploys the program — demo data never persists.
+* The client is a Vite **dev** server. Good enough for a demo; if this ever becomes
+  something longer-lived, build it (`npm run build:client`) and serve `client/dist` from
+  Caddy instead of `client:5173`.
+* One hostname, one machine: no rate limiting, no per-user isolation. Assume the demo
+  chain is public and disposable.
 
 ## The flows
 
@@ -58,6 +121,17 @@ quotes each leg through Jupiter. It then returns **one transaction** containing 
 vault token accounts and `create_box`, already signed by the `backend_authority` and the fresh NFT
 mint. Your wallet adds the only missing signature.
 
+**A custom box** — the button above the category list opens the same modal with a token picker
+instead of a category: search the cached Jupiter list by symbol or name, add 3–4 tokens, give each
+one a euro amount. Those amounts set both the box value (their sum) and the token weights, and the
+plan is built exactly like a themed box (`category_id` is recorded as `custom`). No strategy control
+here — the weights are yours; vesting, naming and the mint step are identical. Clicking any token
+(in the picker, the selected rows or the priced basket) opens a popover with CoinGecko's record for
+that mint: price in euro with USD beside it, 1h/24h/7d/30d/1y performance, market cap, 24h volume
+and range, all-time high, and a link to the coin page. When CoinGecko tracks the coin but not the
+exact mint (common for bridged and fixture tokens), the panel matches by ticker and says
+"matched by ticker"; a mint with no CoinGecko listing at all says so instead of guessing.
+
 **Unsealing** — the owner signs `unseal_box`, which stamps `start_ts` and a provisional seed. The
 backend immediately calls `fulfill_unseal` as the local oracle (the shape a real deployment would
 fill with ORAO/Entropy), and each token's curve becomes deterministic from
@@ -67,7 +141,8 @@ fill with ORAO/Entropy), and each token's curve becomes deterministic from
 whatever vested since the last claim. Curves are monotonic, so the amounts only ever grow; a
 fully elapsed box is fully claimable.
 
-**Marketplace** — every box can be bid on. Bids are SOL escrowed inside a per-bidder PDA; the
+**Marketplace** — every box can be bid on. Bids are entered in euro and escrowed as the SOL
+equivalent inside a per-bidder PDA (the form shows the live SOL conversion and the rate it used); the
 owner can accept (NFT moves to the bidder, escrow to the seller, BidState closes) and a bidder can
 cancel for an instant refund. The client shows a banner when new bids arrive on your boxes,
 tracked by on-chain slot so nothing is missed across reloads.
@@ -168,6 +243,9 @@ All four are non-decreasing on `[0,1]` and reach exactly 1 at the end of the win
 | GET    | `/api/categories/:id/tokens`    | –    | tradable Solana tokens in a category        |
 | GET    | `/api/prices/sol`               | –    | SOL/EUR + SOL/USD                           |
 | GET    | `/api/tokens?mints=`            | –    | symbols, logos, USD prices                  |
+| GET    | `/api/tokens/search?q=`         | –    | token picker (symbol/name, by liquidity)    |
+| GET    | `/api/tokens/:mint/profile`     | –    | CoinGecko detail in euro (popover)          |
+| POST   | `/api/boxes/plan`               | JWT  | basket plan: category roll or `tokens[]`    |
 | POST   | `/api/boxes/prepare`            | JWT  | co-signed swap + `create_box` transaction   |
 | POST   | `/api/boxes/:nftMint/fulfill`   | JWT  | local VRF fulfilment                        |
 | GET    | `/api/marketplace`              | –    | every box, sealed ones redacted             |
@@ -265,10 +343,12 @@ validator. Three things follow from that and are worth knowing before you reuse 
   `BACKEND_AUTHORITY_SEED` is supported but the resulting private key is `sha256(seed)`: only do it
   on a validator you would throw away. A fresh clone mints its own program ID, since the program
   keypair is not published.
-* **`/api/dev/*` is a local convenience, not an API.** `GET /api/dev/signer` hands the caller the
-  test wallet's private key. It is off unless `DEV_TOOLS=true` (the compose file opts in explicitly,
-  and publishes the API on loopback only). Set `DEV_TOOLS=false` and a real `JWT_SECRET` on anything
-  reachable from another machine — with `JWT_SECRET` unset the server signs sessions with a random
+* **`/api/dev/*` is a local convenience, not an API.** The connect modal's "create a local
+  wallet" is really `POST /api/dev/airdrop` plus a browser-generated keypair, and
+  `GET /api/dev/signer` still hands out the seeded test wallet's private key for scripting. All
+  of it is off unless `DEV_TOOLS=true` (the compose file opts in explicitly, and publishes the
+  API on loopback only). Set `DEV_TOOLS=false` and a real `JWT_SECRET` on anything reachable
+  from another machine — with `JWT_SECRET` unset the server signs sessions with a random
   per-boot secret, so tokens die on restart.
 * **The program is unaudited.** `claim_vested` pays out of token vaults and `accept_bid` moves SOL
   and an NFT; the account constraints are the only guard. Read them before pointing anyone's money

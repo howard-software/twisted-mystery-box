@@ -28,3 +28,7 @@ client/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# design reference dropped in locally, not part of the app
+design-references/
+light-dashboard.webp

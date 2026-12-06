@@ -2,6 +2,7 @@ import type { Address } from "@solana/kit";
 import type { BoxDto } from "../../lib/api";
 import { acceptBid, cancelBid } from "../../lib/bids";
 import { formatSol, shortenAddress } from "../../lib/format";
+import { useSolPrice } from "../../hooks/useSolPrice";
 import { useSignAndSendTx } from "../../hooks/useSignAndSendTx";
 import { useWallet } from "../../hooks/useWallet";
 import { useToast } from "../../lib/toast";
@@ -21,6 +22,7 @@ export function BidHistoryList({
   const { account } = useWallet();
   const { sendInstructions, busy } = useSignAndSendTx();
   const { push } = useToast();
+  const { price: solPrice } = useSolPrice();
 
   const accept = async (bidAddress: string, bidder: string) => {
     if (!account) return;
@@ -68,12 +70,17 @@ export function BidHistoryList({
           <div className={`bid-row${mine ? " bid-row--mine" : ""}`} key={bid.address}>
             <div>
               <div className="row" style={{ gap: 8 }}>
-                <span className="mono">{formatSol(bid.amountLamports, 3)}</span>
+                <span className="mono">
+                  {solPrice
+                    ? `€${((Number(bid.amountLamports) / 1e9) * solPrice.eur).toFixed(2)}`
+                    : formatSol(bid.amountLamports, 3)}
+                </span>
                 {index === 0 ? <Badge tone="new">top</Badge> : null}
                 {mine ? <Badge>you</Badge> : null}
               </div>
               <div className="dim tiny">
-                {shortenAddress(bid.bidder, 5)} · slot {bid.createdSlot}
+                {shortenAddress(bid.bidder, 5)} · slot {bid.createdSlot} ·{" "}
+                {formatSol(bid.amountLamports, 3)}
               </div>
             </div>
 

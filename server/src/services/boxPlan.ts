@@ -28,7 +28,13 @@ import {
   TOKEN_2022_PROGRAM_ADDRESS,
   findAssociatedTokenAddress,
 } from "../../../shared/src/index";
-import { buildRandomBasket, toPublicBasket, type Basket } from "./basket";
+import {
+  buildCustomBasket,
+  buildRandomBasket,
+  toPublicBasket,
+  type Basket,
+  type CustomSelection,
+} from "./basket";
 import type { BoxPlan } from "./plans";
 import type { BasketStrategy } from "./strategies";
 import { getSwapInstructions, swapInstructionList } from "./jupiter";
@@ -90,9 +96,16 @@ export async function buildBoxPlan(input: {
   durationSecs: number;
   nftMint: Address;
   strategy?: BasketStrategy;
+  /** Hand-picked tokens; when present the basket is not rolled from a category. */
+  tokens?: CustomSelection[];
 }): Promise<BoxPlanResponse> {
-  const { wallet, name, categoryId, eurAmount, durationSecs, nftMint, strategy } = input;
-  const basket: Basket = await buildRandomBasket(wallet, categoryId, eurAmount, strategy);
+  const { wallet, name, durationSecs, nftMint, strategy } = input;
+  const basket: Basket = input.tokens?.length
+    ? await buildCustomBasket(wallet, input.tokens)
+    : await buildRandomBasket(wallet, input.categoryId, input.eurAmount, strategy);
+  // A hand-built basket names its own category, so the plan records that one.
+  const categoryId = basket.categoryId;
+  const eurAmount = basket.eurAmount;
 
   const legs: PlanLeg[] = [];
   const mintSecrets: number[][] = [];

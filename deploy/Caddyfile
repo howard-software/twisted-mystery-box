@@ -1,0 +1,52 @@
+# Edge proxy for the public demo: one hostname, everything else stays private.
+#
+#   DEMO_HOST=demo.example.com docker compose \
+#     -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+#
+# Routing:
+#   /rpc   -> surfpool 8899   (JSON-RPC; the browser talks to the chain here)
+#   /api   -> Bun API 3001
+#   /*     -> Vite client 5173 (includes the HMR websocket)
+#
+# Caddy gets a certificate automatically over HTTPS-01 once the hostname's DNS
+# A/AAAA record points at this machine and ports 80+443 are reachable.
+
+{
+	# Uncomment to receive ACME expiry notices for the cert:
+	# email you@example.com
+}
+
+{$DEMO_HOST} {
+	encode zstd gzip
+
+	log {
+		output stdout
+		format console
+	}
+
+	# Chain access. `handle_path` strips the /rpc prefix, so surfpool receives
+	# POST / and its JSON-RPC method routing works unchanged.
+	handle_path /rpc* {
+		reverse_proxy surfpool:8899 {
+			flush_interval -1
+		}
+	}
+
+	# API. The prefix is preserved: the server's routes start at /api.
+	handle /api/* {
+		reverse_proxy server:3001
+	}
+
+	# Client. The original Host header is forwarded (Caddy default) because
+	# Vite's dev server rejects unknown hosts unless they are allowlisted.
+	handle {
+		reverse_proxy client:5173
+	}
+
+	header {
+		# The API signs as the backend authority; do not let it be framed.
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

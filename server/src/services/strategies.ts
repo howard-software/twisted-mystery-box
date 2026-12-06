@@ -8,7 +8,7 @@
  */
 import type { CoinDto } from "./coingecko";
 
-export type BasketStrategy = "random" | "liquidity" | "market-cap";
+export type BasketStrategy = "random" | "liquidity" | "market-cap" | "custom";
 
 export const BASKET_STRATEGIES: BasketStrategy[] = ["random", "liquidity", "market-cap"];
 

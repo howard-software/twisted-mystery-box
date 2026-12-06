@@ -208,9 +208,29 @@ async function buildJupiterLegs(coins: CoinDto[], splits: bigint[]): Promise<Jup
   return legs;
 }
 
+/**
+ * Size of a demo mint, in base units.
+ *
+ * A demo token stands in for the coin it replaces, so it is worth the same
+ * dollars as the SOL leg that was swapped for it: €6.67 of a $1 stablecoin is
+ * 6.67 tokens, not the six figures that `lamports * 1000` produced.
+ */
+export function mockLegAmount(
+  legLamports: bigint,
+  solPriceUsd: number,
+  unitPriceUsd: number | null,
+  decimals: number,
+): bigint {
+  const legUsd = (Number(legLamports) / 1e9) * (Number.isFinite(solPriceUsd) ? solPriceUsd : 0);
+  const price = unitPriceUsd && unitPriceUsd > 0 ? unitPriceUsd : 1;
+  const raw = Math.round((legUsd / price) * 10 ** decimals);
+  return BigInt(Number.isFinite(raw) ? Math.max(1, raw) : 1);
+}
+
 async function buildMockLegs(
   coins: CoinDto[],
   splits: bigint[],
+  solPriceUsd: number,
 ): Promise<
   Array<{ coin: CoinDto; mint: KeyPairSigner; secretKey: Uint8Array; decimals: number; amount: bigint }>
 > {
@@ -218,8 +238,7 @@ async function buildMockLegs(
   for (const [index, coin] of coins.entries()) {
     const { signer, secretKey } = await generateKeypair();
     const decimals = 6;
-    // 3–4 demo tokens per SOL leg keeps amounts readable in the UI.
-    const amount = splits[index]! * 1_000n;
+    const amount = mockLegAmount(splits[index]!, solPriceUsd, coin.priceUsd, decimals);
     legs.push({ coin, mint: signer, secretKey, decimals, amount });
   }
   return legs;
@@ -285,7 +304,7 @@ export async function buildRandomBasket(
 
   if (tokens.length === 0) {
     provider = "mock";
-    const legs = await buildMockLegs(coins, splits);
+    const legs = await buildMockLegs(coins, splits, solUsd);
     tokens = legs.map((leg, index) => ({
       mint: leg.mint.address,
       symbol: leg.coin.symbol,
@@ -330,6 +349,143 @@ export async function buildRandomBasket(
   }
 
   baskets.set(key, basket);
+  return basket;
+}
+
+/** Tokens the user picked by hand, with the euro they want behind each. */
+export interface CustomSelection {
+  mint: string;
+  eur: number;
+}
+
+/**
+ * A hand-built basket: same pricing, splits and swap plumbing as a themed box,
+ * but the tokens and their shares come from the client instead of a strategy.
+ *
+ * The on-chain vault moves classic SPL only, so a Token-2022 mint is rejected
+ * here rather than failing later inside `create_box`.
+ */
+export async function buildCustomBasket(
+  wallet: string,
+  selections: CustomSelection[],
+): Promise<Basket> {
+  if (selections.length < 3 || selections.length > 4) {
+    throw new Error("a custom box holds 3 or 4 tokens");
+  }
+  if (new Set(selections.map((entry) => entry.mint)).size !== selections.length) {
+    throw new Error("each token can only appear once");
+  }
+  const eurAmount = selections.reduce((sum, entry) => sum + entry.eur, 0);
+  if (!Number.isFinite(eurAmount) || eurAmount <= 0) {
+    throw new Error("each token needs a euro amount above zero");
+  }
+
+  const { eur: solEur, usd: solUsd } = await getSolPrices();
+  const totalLamports = BigInt(Math.floor((eurAmount / solEur) * 1e9));
+  if (totalLamports < 1_000_000n) {
+    throw new Error(`€${eurAmount} is below the minimum box value on this network`);
+  }
+
+  const meta = await getTokenMeta(selections.map((entry) => entry.mint));
+  const coins: CoinDto[] = [];
+  for (const selection of selections) {
+    const info = meta.get(selection.mint);
+    if (!info) throw new Error(`mint ${selection.mint} could not be read`);
+    if (!(await isClassicSpl(selection.mint))) {
+      throw new Error(`${info.symbol} is a Token-2022 mint; box vaults accept classic SPL only`);
+    }
+    coins.push({
+      id: selection.mint,
+      symbol: info.symbol,
+      name: info.name,
+      image: info.image,
+      priceUsd: info.priceUsd,
+      marketCap: null,
+      priceChange24h: null,
+      mint: selection.mint,
+    });
+  }
+
+  // Euro per token → basis points, with the rounding drift on the last leg.
+  const rawWeights = selections.map((entry) => (entry.eur / eurAmount) * 10_000);
+  const weights = rawWeights.map((weight) => Math.max(1, Math.floor(weight)));
+  weights[weights.length - 1] = weights[weights.length - 1]! + (10_000 - weights.reduce((a, b) => a + b, 0));
+
+  const splits = splitLamports(totalLamports, weights);
+
+  let provider: "jupiter" | "mock" = "jupiter";
+  let tokens: BasketToken[] = [];
+
+  if (config.swapProvider !== "mock") {
+    try {
+      const legs = await buildJupiterLegs(coins, splits);
+      tokens = legs.map((leg, index) => ({
+        mint: leg.coin.mint,
+        symbol: leg.coin.symbol,
+        name: leg.coin.name,
+        image: leg.coin.image,
+        decimals: leg.decimals,
+        weightBps: weights[index]!,
+        inputLamports: splits[index]!,
+        amount: leg.amount,
+        priceUsd: leg.coin.priceUsd,
+        jupiterQuote: leg.quote,
+      }));
+    } catch (error) {
+      if (config.swapProvider === "jupiter") throw error;
+      console.warn(
+        `[basket] Jupiter unavailable for the custom box, using demo tokens: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  if (tokens.length === 0) {
+    provider = "mock";
+    const legs = await buildMockLegs(coins, splits, solUsd);
+    tokens = legs.map((leg, index) => ({
+      mint: leg.mint.address,
+      symbol: leg.coin.symbol,
+      name: `${leg.coin.name} (demo)`,
+      image: leg.coin.image,
+      decimals: leg.decimals,
+      weightBps: weights[index]!,
+      inputLamports: splits[index]!,
+      amount: leg.amount,
+      priceUsd: null,
+      demoMintSecret: Array.from(leg.secretKey),
+    }));
+  }
+
+  const basket: Basket = {
+    id: crypto.randomUUID(),
+    wallet,
+    categoryId: "custom",
+    eurAmount,
+    totalLamports,
+    valueUsdCents: BigInt(Math.round(eurAmount * 100)),
+    solPriceEur: solEur,
+    solPriceUsd: solUsd,
+    provider,
+    source: "coingecko",
+    strategy: "custom",
+    tokens,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + config.basketCacheMs,
+    rolls: 0,
+  };
+
+  for (const token of tokens) {
+    rememberTokenMeta({
+      mint: token.mint,
+      symbol: token.symbol,
+      name: token.name,
+      image: token.image,
+      priceUsd: token.priceUsd,
+    });
+  }
+
   return basket;
 }
 

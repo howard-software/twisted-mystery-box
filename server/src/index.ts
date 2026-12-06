@@ -23,6 +23,8 @@ import { buildBoxPlan, finalizeBoxPlan } from "./services/boxPlan";
 import { parseStrategy } from "./services/strategies";
 import { dropPlan, getPlan } from "./services/plans";
 import { cleanBoxName, setBoxName } from "./services/boxNames";
+import { getJupiterTokenIndex } from "./services/jupiterTokens";
+import { getTokenProfile } from "./services/coingecko";
 import { getCategories, getCoinsInCategory, getSolPrices, getTokenMeta } from "./services/coingecko";
 import { getCachedCategory, loadMarketCache } from "./services/marketCache";
 import { getBox, listBoxes } from "./services/marketplace";
@@ -148,7 +150,9 @@ app.get("/api/prices/sol", async (c) => c.json(await getSolPrices()));
 /** What is actually tradable inside a category — shown in the create modal. */
 app.get("/api/categories/:id/tokens", async (c) => {
   const categoryId = c.req.param("id");
-  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 12), 1), 30);
+  // The modal can expand the list to the whole category, so the cap is a
+  // sanity bound rather than a page size.
+  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 12), 1), 200);
   const { coins, source } = await getCoinsInCategory(categoryId);
   return c.json({
     categoryId,
@@ -164,6 +168,66 @@ app.get("/api/categories/:id/tokens", async (c) => {
       priceChange24h: coin.priceChange24h,
     })),
   });
+});
+
+/**
+ * Token picker for hand-built boxes: substring search over the cached Jupiter
+ * list (symbol or name), biggest liquidity first. An empty query returns the
+ * most liquid tokens, which is a useful starting list.
+ */
+app.get("/api/tokens/search", async (c) => {
+  const query = (c.req.query("q") ?? "").trim().toLowerCase();
+  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 24) || 24, 1), 60);
+  const index = await getJupiterTokenIndex();
+  // Native SOL is the funding side of every box, never one of its legs.
+  const all = [...index.values()].filter(
+    (token) => token.mint !== "So11111111111111111111111111111111111111112",
+  );
+  const matches = query
+    ? all.filter(
+        (token) =>
+          token.symbol.toLowerCase().includes(query) ||
+          token.name.toLowerCase().includes(query) ||
+          token.mint === query,
+      )
+    : all;
+  const tokens = [...matches]
+    .sort((a, b) => b.liquidity - a.liquidity)
+    .slice(0, limit)
+    .map((token) => ({
+      mint: token.mint,
+      symbol: token.symbol,
+      name: token.name,
+      image: token.icon,
+      decimals: token.decimals,
+      priceUsd: token.priceUsd,
+      liquidity: token.liquidity,
+    }));
+  return c.json({ total: matches.length, tokens });
+});
+
+/**
+ * CoinGecko detail for one mint, in euro: the panel opened by clicking a token
+ * while creating a box. Unknown mints (demo tokens, fresh mints) 404 here.
+ */
+app.get("/api/tokens/:mint/profile", async (c) => {
+  const mint = c.req.param("mint");
+  try {
+    address(mint);
+  } catch {
+    throw new HTTPException(400, { message: "invalid mint" });
+  }
+  // The caller knows which ticker it is showing; that is the only hint
+  // CoinGecko gets when it does not track the mint itself.
+  const hint = (c.req.query("symbol") ?? "").trim();
+  const profile = await getTokenProfile(
+    mint,
+    /^[A-Za-z0-9._-]{1,20}$/.test(hint) ? hint : undefined,
+  );
+  if (!profile) {
+    throw new HTTPException(404, { message: "CoinGecko has no listing for this token" });
+  }
+  return c.json({ profile });
 });
 
 app.get("/api/tokens", async (c) => {
@@ -228,20 +292,64 @@ app.post("/api/boxes/plan", async (c) => {
     durationSecs?: number;
     nftMint?: string;
     strategy?: string;
+    /** Hand-picked tokens: `{ mint, eur }` per leg, 3–4 of them. */
+    tokens?: Array<{ mint?: string; eur?: number }>;
   };
 
   const name = cleanBoxName(body.name);
   if (!name) throw new HTTPException(400, { message: "name is required (1–48 characters)" });
 
+  const durationSecs = Number(body.durationSecs ?? 7 * 24 * 60 * 60);
+  if (!Number.isFinite(durationSecs) || durationSecs < 60) {
+    throw new HTTPException(400, { message: "duration must be at least 60 seconds" });
+  }
+  if (!body.nftMint) throw new HTTPException(400, { message: "nftMint is required" });
+  address(body.nftMint);
+
+  // A custom box declares its own tokens instead of a category.
+  const custom = Array.isArray(body.tokens) && body.tokens.length > 0 ? body.tokens : null;
+  if (custom) {
+    if (custom.length < 3 || custom.length > 4) {
+      throw new HTTPException(400, { message: "a custom box holds 3 or 4 tokens" });
+    }
+    const selections = custom.map((entry) => {
+      const mint = String(entry.mint ?? "").trim();
+      try {
+        address(mint);
+      } catch {
+        throw new HTTPException(400, { message: `invalid mint: ${mint || "(empty)"}` });
+      }
+      const eur = Number(entry.eur);
+      if (!Number.isFinite(eur) || eur <= 0) {
+        throw new HTTPException(400, { message: "each token needs a euro amount above zero" });
+      }
+      return { mint, eur: Math.round(eur * 100) / 100 };
+    });
+    if (new Set(selections.map((entry) => entry.mint)).size !== selections.length) {
+      throw new HTTPException(400, { message: "each token can only appear once" });
+    }
+    const total = selections.reduce((sum, entry) => sum + entry.eur, 0);
+    if (total > config.maxEur) {
+      throw new HTTPException(400, { message: `a box cannot exceed €${config.maxEur}` });
+    }
+    const plan = await buildBoxPlan({
+      wallet: address(wallet),
+      name,
+      categoryId: "custom",
+      eurAmount: total,
+      durationSecs: Math.floor(durationSecs),
+      nftMint: address(body.nftMint),
+      tokens: selections,
+    });
+    return c.json(plan);
+  }
+
   const categoryId = body.categoryId?.trim();
   const eurAmount = Number(body.eurAmount);
-  const durationSecs = Number(body.durationSecs ?? 7 * 24 * 60 * 60);
   if (!categoryId) throw new HTTPException(400, { message: "categoryId is required" });
   if (!Number.isFinite(eurAmount) || eurAmount <= 0 || eurAmount > config.maxEur) {
     throw new HTTPException(400, { message: `eurAmount must be between 0 and ${config.maxEur}` });
   }
-  if (!body.nftMint) throw new HTTPException(400, { message: "nftMint is required" });
-  address(body.nftMint);
 
   const plan = await buildBoxPlan({
     wallet: address(wallet),

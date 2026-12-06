@@ -1,6 +1,7 @@
 import { Badge } from "../ui/Badge";
 import { CardBody, CardFooter, CardHeader, Card } from "../ui/Card";
 import type { BoxDto } from "../../lib/api";
+import { useSolPrice } from "../../hooks/useSolPrice";
 import {
   categoryLabel,
   formatDuration,
@@ -14,6 +15,7 @@ import {
 
 /** Marketplace grid tile. Contents are public, so every box lists its tokens. */
 export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: BoxDto) => void }) {
+  const { price: solPrice } = useSolPrice();
   const value = box.currentValueUsd ?? box.initialValueUsd;
   const label = categoryLabel(box.categoryId);
   const progress = Math.round(box.unlockProgress * 100);
@@ -88,7 +90,11 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
       <CardFooter>
         <span className="dim tiny">
           {box.bids.length > 0
-            ? `${box.bids.length} bid${box.bids.length === 1 ? "" : "s"} · top ${formatSol(box.highestBidLamports, 3)}`
+            ? `${box.bids.length} bid${box.bids.length === 1 ? "" : "s"} · top ${
+                solPrice
+                  ? `€${((Number(box.highestBidLamports) / 1e9) * solPrice.eur).toFixed(2)}`
+                  : formatSol(box.highestBidLamports, 3)
+              }`
             : "no bids yet"}
         </span>
         <span className="dim tiny">

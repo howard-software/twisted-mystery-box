@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import type { Address, Instruction } from "@solana/kit";
 import { buildUnsignedWire, fromBase64, sendSignedWire } from "../lib/solana";
+import { setSigningContext } from "../lib/signRequests";
 import { useWallet } from "./useWallet";
 
 export type TxStage = "idle" | "building" | "signing" | "sending" | "confirmed" | "failed";
@@ -49,6 +50,7 @@ export function useSignAndSendTx() {
 
   const sendPrepared = useCallback(
     async (base64: string): Promise<string> => {
+      setSigningContext(null);
       setState({ stage: "building", signature: null, error: null });
       return run(fromBase64(base64));
     },
@@ -65,6 +67,11 @@ export function useSignAndSendTx() {
           signature: last || null,
           error: null,
         });
+        setSigningContext(
+          base64Transactions.length > 1
+            ? `Transaction ${index + 1} of ${base64Transactions.length}`
+            : null,
+        );
         try {
           last = await run(fromBase64(base64));
         } catch (error) {
@@ -74,6 +81,8 @@ export function useSignAndSendTx() {
               ? `transaction ${index + 1}/${base64Transactions.length}: ${message}`
               : message,
           );
+        } finally {
+          setSigningContext(null);
         }
       }
       return last;
@@ -84,6 +93,7 @@ export function useSignAndSendTx() {
   const sendInstructions = useCallback(
     async (instructions: Instruction[]): Promise<string> => {
       if (!account) throw new Error("connect a wallet first");
+      setSigningContext(null);
       setState({ stage: "building", signature: null, error: null });
       const wire = await buildUnsignedWire(account.address as Address, instructions);
       return run(wire);

@@ -13,7 +13,7 @@ import {
 import type { BoxTokenDto } from "../../lib/api";
 import { formatEur } from "../../lib/format";
 
-const COLORS = ["#c6ff4f", "#a78bfa", "#4fd1ff", "#ff6ec7", "#ffd166", "#7ef0a2"];
+const COLORS = ["#2f5be8", "#6366f1", "#0ea5a4", "#d6409f", "#b45309", "#0f9d6e"];
 
 /**
  * One line per token, in euro. Every token unlocks linearly from the same
@@ -71,34 +71,36 @@ export function OverlaidVestingChart({
       <div className="chart">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={series.data} margin={{ top: 12, right: 16, bottom: 4, left: -4 }}>
-            <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+            <CartesianGrid stroke="rgba(15,23,42,0.08)" vertical={false} />
             <XAxis
               dataKey="t"
               type="number"
               domain={[0, 100]}
               tickFormatter={(value: number) => `${value}%`}
-              stroke="rgba(255,255,255,0.25)"
-              tick={{ fill: "#a29dba", fontSize: 11 }}
+              stroke="rgba(15,23,42,0.18)"
+              tick={{ fill: "#8b92a5", fontSize: 11 }}
               tickLine={false}
             />
             <YAxis
-              stroke="rgba(255,255,255,0.25)"
-              tick={{ fill: "#a29dba", fontSize: 11 }}
+              stroke="rgba(15,23,42,0.18)"
+              tick={{ fill: "#8b92a5", fontSize: 11 }}
               tickLine={false}
               width={58}
               tickFormatter={(value: number) => formatEur(value)}
             />
             <Tooltip
               contentStyle={{
-                background: "#141121",
-                border: "1px solid rgba(255,255,255,0.14)",
+                background: "#ffffff",
+                border: "1px solid #e7e9f2",
+                color: "#16181f",
                 borderRadius: 12,
                 fontSize: 12,
+                boxShadow: "0 18px 40px -30px rgba(23, 32, 64, 0.4)",
               }}
               labelFormatter={(value) => `${value}% of the window`}
               formatter={(value, name) => [formatEur(Number(value ?? 0)), String(name)]}
             />
-            <ReferenceLine x={now} stroke="rgba(255,255,255,0.5)" strokeDasharray="4 4" />
+            <ReferenceLine x={now} stroke="rgba(15,23,42,0.35)" strokeDasharray="4 4" />
             <Legend wrapperStyle={{ fontSize: 11 }} iconType="plainline" />
             {series.finals.map((entry) => (
               <Line

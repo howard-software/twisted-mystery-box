@@ -3,14 +3,41 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useWallet } from "../../hooks/useWallet";
+import { RPC_URL } from "../../lib/solana";
 import { shortenAddress } from "../../lib/format";
+import { useToast } from "../../lib/toast";
+import { LOCAL_WALLET_ICON } from "../../lib/localWallets";
+import type { UiWallet } from "../../lib/walletStandard";
 
 export function WalletConnectButton() {
-  const { wallets, wallet, account, connecting, connect, disconnect, error } = useWallet();
+  const {
+    wallets,
+    localWallets,
+    wallet,
+    account,
+    connecting,
+    connect,
+    createLocalWallet,
+    deleteLocalWallet,
+    disconnect,
+    error,
+  } = useWallet();
+  const { push } = useToast();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  const handleConnect = async (candidate: Parameters<typeof connect>[0]) => {
+  // `wallets` is local wallets first, then extensions. Subtract the local ones
+  // to get the extensions (Solflare is filtered out upstream).
+  const localNames = new Set(localWallets.map((record) => record.label));
+  const extensionWallets = wallets.filter((candidate) => !localNames.has(candidate.name));
+  const localUiWallets = new Map(
+    wallets
+      .filter((candidate) => localNames.has(candidate.name))
+      .map((candidate) => [candidate.name, candidate]),
+  );
+
+  const handleConnect = async (candidate: UiWallet) => {
     setPending(candidate.name);
     try {
       await connect(candidate);
@@ -20,6 +47,29 @@ export function WalletConnectButton() {
     } finally {
       setPending(null);
     }
+  };
+
+  const handleCreate = async () => {
+    setCreating(true);
+    try {
+      const { record, funded, message } = await createLocalWallet();
+      push(
+        funded
+          ? `${record.label} created and funded with 10 SOL`
+          : `${record.label} created — ${message}`,
+        funded ? "success" : "error",
+      );
+      setOpen(false);
+    } catch (caught) {
+      push(caught instanceof Error ? caught.message : "could not create a wallet", "error");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDelete = (id: string, label: string) => {
+    deleteLocalWallet(id);
+    push(`${label} deleted`, "success");
   };
 
   if (account) {
@@ -42,34 +92,98 @@ export function WalletConnectButton() {
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Connect a wallet">
         <p className="muted small" style={{ marginBottom: 16 }}>
-          Wallet Standard wallets are detected automatically. Point yours at{" "}
-          <span className="mono">http://localhost:8899</span> to see your Surfpool boxes.
+          Local wallets are generated in this browser, funded from Surfpool and kept in
+          localStorage. They sign against <span className="mono">{RPC_URL}</span>, so no
+          extension is needed.
         </p>
+
         <div className="stack" style={{ gap: 10 }}>
-          {wallets.length === 0 ? (
-            <div className="empty">
-              No Solana wallet detected. Install Phantom, Backpack or Solflare and refresh.
-            </div>
-          ) : (
-            wallets.map((candidate) => (
-              <button
-                key={`${candidate.name}-${candidate.version ?? "0"}`}
-                className="bid-row"
-                style={{ width: "100%", background: "none", cursor: "pointer" }}
-                onClick={() => void handleConnect(candidate)}
-                disabled={Boolean(pending)}
-              >
-                <span className="row">
-                  {candidate.icon ? (
-                    <img src={candidate.icon} alt="" width={24} height={24} style={{ borderRadius: 6 }} />
-                  ) : null}
-                  <span style={{ fontWeight: 600 }}>{candidate.name}</span>
+          {localWallets.map((record) => {
+            const candidate = localUiWallets.get(record.label);
+            return (
+              <div key={record.id} className="bid-row" style={{ width: "100%", gap: 8 }}>
+                <span className="row" style={{ gap: 10, minWidth: 0 }}>
+                  <img
+                    src={LOCAL_WALLET_ICON}
+                    alt=""
+                    width={22}
+                    height={22}
+                    style={{ borderRadius: 6 }}
+                  />
+                  <span className="stack" style={{ gap: 0, minWidth: 0 }}>
+                    <span style={{ fontWeight: 600 }}>{record.label}</span>
+                    <span className="mono dim tiny">{shortenAddress(record.address, 5)}</span>
+                  </span>
                 </span>
-                <span className="dim small">{pending === candidate.name ? "connecting…" : "connect"}</span>
-              </button>
-            ))
-          )}
+                <span className="row" style={{ gap: 6 }}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => candidate && void handleConnect(candidate)}
+                    disabled={!candidate || Boolean(pending)}
+                  >
+                    {pending === record.label ? "connecting…" : "connect"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleDelete(record.id, record.label)}
+                    aria-label={`Delete ${record.label}`}
+                    title="Delete this wallet from the browser"
+                  >
+                    ✕
+                  </Button>
+                </span>
+              </div>
+            );
+          })}
+
+          <Button
+            variant="primary"
+            size="sm"
+            block
+            onClick={() => void handleCreate()}
+            loading={creating}
+          >
+            {localWallets.length === 0 ? "Create a local wallet" : "Create another local wallet"}
+          </Button>
         </div>
+
+        {extensionWallets.length > 0 ? (
+          <>
+            <p className="muted small" style={{ margin: "18px 0 8px" }}>
+              Browser wallets
+            </p>
+            <div className="stack" style={{ gap: 10 }}>
+              {extensionWallets.map((candidate) => (
+                <button
+                  key={`${candidate.name}-${candidate.version ?? "0"}`}
+                  className="bid-row"
+                  style={{ width: "100%", background: "none", cursor: "pointer" }}
+                  onClick={() => void handleConnect(candidate)}
+                  disabled={Boolean(pending)}
+                >
+                  <span className="row">
+                    {candidate.icon ? (
+                      <img
+                        src={candidate.icon}
+                        alt=""
+                        width={24}
+                        height={24}
+                        style={{ borderRadius: 6 }}
+                      />
+                    ) : null}
+                    <span style={{ fontWeight: 600 }}>{candidate.name}</span>
+                  </span>
+                  <span className="dim small">
+                    {pending === candidate.name ? "connecting…" : "connect"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+
         {error ? (
           <p className="small" style={{ color: "var(--red)", marginTop: 14 }}>
             {error}

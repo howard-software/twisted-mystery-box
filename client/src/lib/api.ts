@@ -134,7 +134,7 @@ export interface PrepareResponse {
   expiresAt: number;
 }
 
-export type BasketStrategy = "random" | "liquidity" | "market-cap";
+export type BasketStrategy = "random" | "liquidity" | "market-cap" | "custom";
 
 export interface WireInstructionDto {
   programAddress: string;
@@ -162,6 +162,42 @@ export interface AppConfig {
   limits: { minTokens: number; maxTokens: number; maxEur: number };
 }
 
+export interface TokenProfile {
+  mint: string;
+  id: string | null;
+  /** "contract": CoinGecko tracks this mint; "symbol": matched by ticker only. */
+  matchedBy: "contract" | "symbol";
+  symbol: string;
+  name: string;
+  image: string | null;
+  priceEur: number | null;
+  priceUsd: number | null;
+  marketCapEur: number | null;
+  volume24hEur: number | null;
+  rank: number | null;
+  change1h: number | null;
+  change24h: number | null;
+  change7d: number | null;
+  change30d: number | null;
+  change1y: number | null;
+  high24hEur: number | null;
+  low24hEur: number | null;
+  athEur: number | null;
+  athChangePct: number | null;
+  athDate: string | null;
+  updatedAt: string | null;
+}
+
+export interface TokenSearchResult {
+  mint: string;
+  symbol: string;
+  name: string;
+  image: string | null;
+  decimals: number;
+  priceUsd: number | null;
+  liquidity: number;
+}
+
 export interface CategoryToken {
   mint: string;
   symbol: string;
@@ -174,7 +210,25 @@ export interface CategoryToken {
 
 export const api = {
   config: () => request<AppConfig>("/api/config"),
+  tokens: (mints: string[]) =>
+    request<{
+      tokens: Array<{
+        mint: string;
+        symbol: string;
+        name: string;
+        image: string | null;
+        priceUsd: number | null;
+      }>;
+    }>(`/api/tokens?mints=${encodeURIComponent(mints.join(","))}`),
   categories: () => request<{ categories: Category[] }>("/api/categories"),
+  tokenProfile: (mint: string, symbol?: string) =>
+    request<{ profile: TokenProfile }>(
+      `/api/tokens/${mint}/profile${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`,
+    ),
+  searchTokens: (query: string, limit = 24) =>
+    request<{ total: number; tokens: TokenSearchResult[] }>(
+      `/api/tokens/search?q=${encodeURIComponent(query)}&limit=${limit}`,
+    ),
   categoryTokens: (id: string, limit = 12) =>
     request<{ categoryId: string; source: string; total: number; tokens: CategoryToken[] }>(
       `/api/categories/${encodeURIComponent(id)}/tokens?limit=${limit}`,
@@ -200,6 +254,8 @@ export const api = {
       durationSecs: number;
       nftMint: string;
       strategy?: BasketStrategy;
+      /** Hand-picked tokens for a custom box, 3–4 `{ mint, eur }` entries. */
+      tokens?: Array<{ mint: string; eur: number }>;
     },
     token: string,
   ) => request<BoxPlanResponse>("/api/boxes/plan", { method: "POST", body: JSON.stringify(body) }, token),
