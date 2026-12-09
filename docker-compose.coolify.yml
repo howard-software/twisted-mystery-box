@@ -1,0 +1,173 @@
+# Coolify / single-host PaaS deployment.
+#
+# Unlike docker-compose.demo.yml (an overlay with its own Caddy), this file is
+# self-contained and assumes the platform terminates TLS and routes the domain
+# to ONE container port: `client:80`. The nginx build of the client is the only
+# router — it serves the SPA, proxies /api to the gateway, and the gateway
+# proxies /rpc to Surfpool with a method allowlist and per-IP rate limits.
+#
+# In Coolify:
+#   * resource type: Docker Compose, compose file: /docker-compose.coolify.yml
+#   * set the domain on the `client` service (container port 80)
+#   * environment: DEMO_HOST=<the same hostname> and JWT_SECRET=<openssl rand -hex 32>
+#     (add DEMO_ORIGIN=http://<hostname> when the domain has no TLS)
+#
+# Nothing is published to the host, so Surfpool and the API are reachable only
+# inside the compose network.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Solana validator that forks mainnet on demand. In-memory: a restart wipes
+  # the chain and the deployer below has to run again.
+  # ---------------------------------------------------------------------------
+  surfpool:
+    image: surfpool/surfpool:latest
+    command:
+      - start
+      - --host=0.0.0.0
+      - --port=8899
+      - --ws-port=8900
+      - --network=mainnet
+      - --no-tui
+      - --no-studio
+      - --no-deploy
+      - --airdrop-amount=0
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8899'"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+      start_period: 3s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Builds and deploys the Anchor program, initialises GlobalConfig, publishes
+  # /shared/program.json, then exits 0 (one-shot, by design).
+  # ---------------------------------------------------------------------------
+  anchor-deployer:
+    build:
+      context: .
+      dockerfile: anchor/Dockerfile
+    depends_on:
+      surfpool:
+        condition: service_healthy
+    environment:
+      RPC_URL: http://surfpool:8899
+      SHARED_DIR: /shared
+      # Deployment keys live on their own volume, which the API cannot read:
+      # provider.json is the program's upgrade authority.
+      KEY_DIR: /keys
+      PROVIDER_SEED: ${PROVIDER_SEED:-}
+      BACKEND_AUTHORITY_SEED: ${BACKEND_AUTHORITY_SEED:-}
+    volumes:
+      - shared:/shared
+      - keys:/keys
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Bun API. Holds the backend authority (it co-signs create_box), so it is
+  # never exposed directly.
+  # ---------------------------------------------------------------------------
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    depends_on:
+      anchor-deployer:
+        condition: service_completed_successfully
+    environment:
+      PORT: "3001"
+      HOST: 0.0.0.0
+      RPC_URL: http://surfpool:8899
+      PROGRAM_SHARED_PATH: /shared/program.json
+      BACKEND_KEY_PATH: /shared/backend-authority.json
+      SERVER_STATE_DIR: /shared
+
+      # Dev tools stay off: /api/dev/signer would hand out a private key. The
+      # faucet is the one exception — browser wallets need SOL to sign.
+      DEV_TOOLS: "false"
+      FAUCET_ENABLED: "true"
+      # Nothing is pre-funded on a public demo; the faucet does it on demand.
+      TEST_USER_AIRDROP_SOL: "0"
+
+      # The browser is same-origin, but a wallet popup can still send an Origin.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
+      # DEMO_HOST is the bare hostname. DEMO_ORIGIN only has to be set when the
+      # domain is not https (a plain http sslip.io test domain, say).
+      CORS_ORIGIN: ${DEMO_ORIGIN:-https://${DEMO_HOST:?set DEMO_HOST to the public hostname}}
+      SIWS_DOMAIN: ${DEMO_HOST:?set DEMO_HOST to the public hostname}
+      SIWS_URI: ${DEMO_ORIGIN:-https://${DEMO_HOST:?set DEMO_HOST to the public hostname}}
+
+      SWAP_PROVIDER: ${SWAP_PROVIDER:-auto}
+      JUPITER_API_KEY: ${JUPITER_API_KEY:-}
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+    volumes:
+      - shared:/shared
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bun -e "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Edge routing inside the stack: /api → server, /rpc → surfpool (allowlist),
+  # with a per-IP rate limit on both.
+  # ---------------------------------------------------------------------------
+  gateway:
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile
+    depends_on:
+      server:
+        condition: service_healthy
+      surfpool:
+        condition: service_healthy
+    environment:
+      API_TARGET: http://server:3001
+      RPC_TARGET: http://surfpool:8899
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bun -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # nginx + `vite build`. This is the only service the platform proxies to.
+  # ---------------------------------------------------------------------------
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      target: static
+      args:
+        # Empty base = same origin; paths already start with /api.
+        VITE_API_URL: ""
+        VITE_RPC_URL: "/rpc"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    # Coolify reads the container port from `ports` ("80" = ephemeral host port,
+    # which never collides with its own 80/443) and needs it to attach a domain.
+    ports:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  shared:
+  keys:

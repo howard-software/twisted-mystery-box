@@ -34,9 +34,11 @@ services:
       FAUCET_ENABLED: "true"
       # Requests through the proxy are same-origin, but a wallet popup can still
       # send one; this is the origin we trust.
-      CORS_ORIGIN: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}
+      # DEMO_HOST is the bare hostname; DEMO_ORIGIN overrides the scheme+host
+      # pair when the site is served without TLS.
+      CORS_ORIGIN: ${DEMO_ORIGIN:-https://${DEMO_HOST:?set DEMO_HOST to the public hostname}}
       SIWS_DOMAIN: ${DEMO_HOST:?set DEMO_HOST to the public hostname}
-      SIWS_URI: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}
+      SIWS_URI: ${DEMO_ORIGIN:-https://${DEMO_HOST:?set DEMO_HOST to the public hostname}}
       # Unset -> random per boot (sessions drop on restart). Set it for a demo
       # you keep running: JWT_SECRET=$(openssl rand -hex 32)
       JWT_SECRET: ${JWT_SECRET:-}

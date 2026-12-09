@@ -127,6 +127,42 @@ with the same keys and the same program ID, and
 `docker compose exec -T server sh -lc 'cd /app/server && bun run scripts/smoke.ts'` reseeds a
 working box, bid and claim.
 
+### Coolify (or any PaaS that builds from git)
+
+`docker-compose.coolify.yml` is a self-contained stack for platforms that terminate TLS
+themselves and proxy a domain to a single container port. In Coolify:
+
+1. New resource → **Docker Compose**, compose file path `/docker-compose.coolify.yml`
+   (not the repo root `docker-compose.yml` — that one is the laptop stack and publishes
+   ports).
+2. Environment: `DEMO_HOST=app.example.com` and `JWT_SECRET=<openssl rand -hex 32>`.
+   Optional: `COINGECKO_API_KEY`, `JUPITER_API_KEY`, `SWAP_PROVIDER`.
+3. Set the domain on the **client** service (container port 80).
+
+The platform's proxy fronts `client:80`; inside the stack, nginx is the only router: it
+serves the SPA and proxies `/api` and `/rpc` to the gateway (rate limits and the JSON-RPC
+allowlist still apply). Nothing publishes a host port, so Surfpool and the API are only
+reachable on the compose network.
+
+Sizing: the deployer image is ~12 GB built (the Anchor base image alone is ~10 GB), so
+budget ~25 GB of disk for images and build cache, and 2–4 GB RAM for Surfpool plus the
+mainnet accounts it forks on demand. First build takes 3–5 minutes of Rust; later deploys
+hit the cache. Outbound HTTPS is required — Surfpool clones mints and pools from mainnet.
+
+Differences from a laptop deployment:
+
+* **One-shot service.** `anchor-deployer` exits 0 when the program is deployed. Coolify
+  will list it as "exited" — that is the design, not a failure.
+* **Program ID.** `anchor/keys/tmb-keypair.json` is gitignored, so a fresh clone (what
+  Coolify builds) mints a new program ID per build and rewrites `declare_id!`. Harmless
+  when Surfpool restarts with the stack (the chain is in memory, so it is empty anyway),
+  but confusing if you redeploy the app alone. `git add -f anchor/keys/tmb-keypair.json`
+  pins it.
+* **Every redeploy wipes the chain.** Surfpool is in-memory; the deployer re-runs and the
+  app comes back with zero boxes.
+* **`DEMO_HOST` must match the domain**, or SIWS challenges and CORS will reject the
+  browser.
+
 ## Demo clock
 
 A cron every minute drives a 30-minute loop, so a box created on stage actually
