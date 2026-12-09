@@ -4,6 +4,7 @@ import { formatEurFromUsd, formatPercent, initials } from "../../lib/format";
 import { useEurPerUsd } from "../../lib/fx";
 import { Badge } from "../ui/Badge";
 import { Skeleton } from "../ui/Spinner";
+import { SentimentBar } from "./SentimentBar";
 import { TokenInfoPopover } from "./TokenInfoPopover";
 
 /**
@@ -142,7 +143,7 @@ export function CategoryDetails({ category }: { category: Category }) {
         ) : (
           <div className="stack" style={{ gap: 6 }}>
             {visibleTokens.map((token) => (
-              <div key={token.mint} className="row row--between" style={{ fontSize: 12.5 }}>
+              <div key={token.mint} className="cat-token-row">
                 <TokenInfoPopover mint={token.mint} symbol={token.symbol} className="cat-token">
                   <span className="row" style={{ gap: 8, minWidth: 0 }}>
                     <span className="token-row__avatar" style={{ width: 22, height: 22, fontSize: 9 }}>
@@ -159,7 +160,8 @@ export function CategoryDetails({ category }: { category: Category }) {
                     </span>
                   </span>
                 </TokenInfoPopover>
-                <span className="mono dim tiny" style={{ whiteSpace: "nowrap" }}>
+                <SentimentBar up={token.sentimentUp} symbol={token.symbol} />
+                <span className="mono dim tiny cat-token-row__price">
                   {token.priceUsd !== null
                     ? formatEurFromUsd(token.priceUsd, eurPerUsd)
                     : "—"}
@@ -190,8 +192,9 @@ export function CategoryDetails({ category }: { category: Category }) {
       </div>
 
       <p className="tiny dim">
-        A box rolls 3–4 of these at random with weights summing to 100 %, then swaps your SOL for
-        them in the same flow that mints the NFT. Click a token for its CoinGecko details in euro.
+        A box rolls 3–4 of these with weights summing to 100 %, then swaps your SOL for them in the
+        same flow that mints the NFT. Bars are the CoinGecko community vote — the share of voters
+        expecting the price to go up, against a 50 % midpoint. Click a token for its details in euro.
       </p>
     </div>
   );

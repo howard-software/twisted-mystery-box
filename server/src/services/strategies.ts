@@ -1,20 +1,21 @@
 /**
- * Basket selection strategies.
+ * PlannedBox selection strategies.
  *
  * `random` is the mystery-box default: uniform shuffle, random weights.
- * The other two are the index methodologies people actually use — pick by
- * liquidity or market cap, weight by the square root of that metric (which
- * keeps a single token from owning the whole box) and cap any one name.
+ * The other three are the index methodologies people actually use — pick by
+ * liquidity, market cap or community sentiment, weight by that metric (√volume
+ * and √market cap; distance above the 50 % neutral line for sentiment) and cap
+ * any one name.
  */
 import type { CoinDto } from "./coingecko";
 
-export type BasketStrategy = "random" | "liquidity" | "market-cap" | "custom";
+export type BoxStrategy = "random" | "liquidity" | "market-cap" | "sentiment" | "custom";
 
-export const BASKET_STRATEGIES: BasketStrategy[] = ["random", "liquidity", "market-cap"];
+export const BOX_STRATEGIES: BoxStrategy[] = ["random", "liquidity", "market-cap", "sentiment"];
 
-export function parseStrategy(value: unknown): BasketStrategy {
-  return BASKET_STRATEGIES.includes(value as BasketStrategy)
-    ? (value as BasketStrategy)
+export function parseStrategy(value: unknown): BoxStrategy {
+  return BOX_STRATEGIES.includes(value as BoxStrategy)
+    ? (value as BoxStrategy)
     : "random";
 }
 
@@ -50,11 +51,25 @@ function weightedSample(coins: CoinDto[], count: number, weightOf: (coin: CoinDt
     .map((entry) => entry.coin);
 }
 
+/**
+ * Conviction above the neutral 50 % line.
+ *
+ * The vote is a 0–100 percentage with no vote count attached, so the raw number
+ * says little on its own and √up is almost flat. Distance from neutral is the
+ * only honest signal in it. Floored at 1 so a coin the community dislikes is
+ * unlikely but never impossible.
+ */
+export function sentimentWeight(coin: CoinDto): number {
+  const up = coin.sentimentUp;
+  if (up === null || up === undefined || !Number.isFinite(up)) return 1;
+  return Math.max(up - 50, 1);
+}
+
 /** Always 3–4 tokens, never more than the pool. */
 export function pickWithStrategy(
   coins: CoinDto[],
   count: number,
-  strategy: BasketStrategy,
+  strategy: BoxStrategy,
 ): CoinDto[] {
   if (strategy === "random") return shuffle(coins).slice(0, count);
 
@@ -63,6 +78,12 @@ export function pickWithStrategy(
     return [...coins]
       .sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0))
       .slice(0, count);
+  }
+
+  if (strategy === "sentiment") {
+    // A weighted draw, not a top-N slice: a sentiment box should still feel
+    // like a roll, and every name in the pool stays reachable.
+    return weightedSample(coins, count, sentimentWeight);
   }
 
   // Liquidity: surprising, but never a token whose route would fail.
@@ -108,12 +129,15 @@ export function cappedWeights(raw: number[], capBps = 4_000): number[] {
 /** Weights for the chosen strategy; `random` keeps the original dice roll. */
 export function weightsForStrategy(
   coins: CoinDto[],
-  strategy: BasketStrategy,
+  strategy: BoxStrategy,
   randomWeights: (count: number) => number[],
 ): number[] {
   if (strategy === "random") return randomWeights(coins.length);
   if (strategy === "market-cap") {
     return cappedWeights(coins.map((coin) => Math.sqrt(coin.marketCap ?? 1)));
+  }
+  if (strategy === "sentiment") {
+    return cappedWeights(coins.map(sentimentWeight));
   }
   return cappedWeights(coins.map((coin) => Math.sqrt(coin.volume24h ?? coin.marketCap ?? 1)));
 }

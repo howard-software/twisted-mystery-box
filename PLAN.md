@@ -1,7 +1,7 @@
 # Project Specification: Twisted Mystery Box (Solana + CoinGecko)
 
 ## Overview
-**Twisted Mystery Box** is a gamified token streaming and NFT marketplace application on Solana. Senders fund a Mystery Box with SOL (valued in EUR/USD via CoinGecko), which atomically swaps into a randomized basket of 3–4 liquid Solana tokens from a chosen CoinGecko category and mints a Mystery Box NFT backed by an on-chain PDA vault. When the owner unseals the box, on-chain verifiable randomness assigns each token inside the box an independent, non-linear vesting curve. Users can list, browse, and bid on both Sealed and Unsealed Mystery Boxes on-chain.
+**Twisted Mystery Box** is a gamified token streaming and NFT marketplace application on Solana. Senders fund a Mystery Box with SOL (valued in EUR/USD via CoinGecko), which atomically swaps into a randomized box of 3–4 liquid Solana tokens from a chosen CoinGecko category and mints a Mystery Box NFT backed by an on-chain PDA vault. When the owner unseals the box, on-chain verifiable randomness assigns each token inside the box an independent, non-linear vesting curve. Users can list, browse, and bid on both Sealed and Unsealed Mystery Boxes on-chain.
 
 ---
 
@@ -111,12 +111,12 @@ twisted-mystery-box/
    - `POST /api/auth/verify`: Verifies the Ed25519 signature using `@solana/keys` (`verifySignature`) against the nonce and wallet address, issuing a signed JWT.
 2. **CoinGecko Integration (`src/services/coingecko.ts`)**
    - `GET /api/categories`: Fetches CoinGecko Top Crypto Categories by Market Cap (`/api/v3/coins/categories`), caches for 10 minutes, and returns category IDs, names, market caps, and 24h changes.
-   - `buildRandomBasket(wallet, categoryId, eurAmount)`:
+   - `buildRandomPlannedBox(wallet, categoryId, eurAmount)`:
      - Checks a 5-minute in-memory cache keyed by `${wallet}:${categoryId}:${eurAmount}` to prevent users from spamming requests for free rerolls. - Fetches live SOL/EUR and SOL/USD rates (`/api/v3/simple/price`). - Fetches coins in `categoryId` (`/api/v3/coins/markets?category=${categoryId}`), filters for valid Solana SPL mint addresses (`platforms.solana`), and validates pool liquidity via CoinGecko Onchain endpoints (`/api/v3/onchain/networks/solana/tokens/multi/{addresses}`).
      - Selects 3–4 liquid SPL tokens with random percentage weights summing to 100%.
 3. **Co-Signed Box Preparation (`POST /api/boxes/prepare`)**
    - Protected by SIWS JWT middleware.
-   - Calls `buildRandomBasket` to get the target SPL mints and exact input SOL splits.
+   - Calls `buildRandomPlannedBox` to get the target SPL mints and exact input SOL splits.
    - Fetches Jupiter Swap instructions (`/swap-instructions`) for converting the user's SOL into the target SPL tokens (executing against Surfpool's cloned mainnet pools).
    - Generates a fresh `nft_mint` keypair signer.
    - Builds a single `@solana/kit` transaction message combining:

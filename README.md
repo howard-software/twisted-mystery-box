@@ -1,8 +1,8 @@
 # Twisted Mystery Box
 
 Gamified token streaming and NFT marketplace on Solana. Fund a Mystery Box with SOL, get a
-randomly weighted basket of 3–4 liquid SPL tokens from a CoinGecko category, and receive a
-Token-2022 NFT whose vault vests on four non-linear curves the moment you unseal it.
+randomly weighted box of 3–4 liquid SPL tokens from a CoinGecko category, and receive a
+Token-2022 NFT whose vault vests on its own seeded schedule from the moment it is minted.
 
 Everything runs locally: `docker compose up --build` starts a mainnet-forking Surfpool validator,
 deploys the Anchor program, boots the Bun API and the Vite client. No real funds, no devnet, no
@@ -115,27 +115,32 @@ Things to know before pointing people at it:
 
 **Creating a box** — the create page lists every CoinGecko category (with search); clicking one
 opens a modal showing its market cap, 24h change/volume, how many tradable Solana tokens it holds
-and which of them a box could contain. The funding form lives in that same modal. The backend rolls 3–4 mints from
-that category, filters them to real SPL tokens on Solana, splits the SOL across them randomly and
-quotes each leg through Jupiter. It then returns **one transaction** containing the swaps, the
-vault token accounts and `create_box`, already signed by the `backend_authority` and the fresh NFT
-mint. Your wallet adds the only missing signature.
+and which of them a box could contain, each with the community's "will it go up?" vote as a bar
+against a 50 % midpoint. The funding form lives in that same modal. The backend rolls 3–4 mints from
+that category, filters them to real SPL tokens on Solana, splits the SOL across them and
+quotes each leg through Jupiter. A **Selection** control decides the roll: `Random` (uniform draw,
+random weights), `Liquidity` (weighted by 24h volume), `Market cap` (the largest names, weighted by
+√market cap) or `Sentiment` (CoinGecko's community vote — tokens above 50 % up are likelier and
+heavier). Every weighting keeps a 40 % ceiling per name. It then returns **one transaction**
+containing the swaps, the vault token accounts and `create_box`, already signed by the
+`backend_authority` and the fresh NFT mint. Your wallet adds the only missing signature.
 
 **A custom box** — the button above the category list opens the same modal with a token picker
 instead of a category: search the cached Jupiter list by symbol or name, add 3–4 tokens, give each
 one a euro amount. Those amounts set both the box value (their sum) and the token weights, and the
 plan is built exactly like a themed box (`category_id` is recorded as `custom`). No strategy control
 here — the weights are yours; vesting, naming and the mint step are identical. Clicking any token
-(in the picker, the selected rows or the priced basket) opens a popover with CoinGecko's record for
+(in the picker, the selected rows or the priced box) opens a popover with CoinGecko's record for
 that mint: price in euro with USD beside it, 1h/24h/7d/30d/1y performance, market cap, 24h volume
 and range, all-time high, and a link to the coin page. When CoinGecko tracks the coin but not the
 exact mint (common for bridged and fixture tokens), the panel matches by ticker and says
 "matched by ticker"; a mint with no CoinGecko listing at all says so instead of guessing.
 
-**Unsealing** — the owner signs `unseal_box`, which stamps `start_ts` and a provisional seed. The
-backend immediately calls `fulfill_unseal` as the local oracle (the shape a real deployment would
-fill with ORAO/Entropy), and each token's curve becomes deterministic from
-`sha256(vrf_seed ‖ index)`.
+**The twist** — there is no linear schedule and no unseal step. When the backend prices the box it
+rolls a 32-byte seed, and `create_box` stores it in `BoxState.seed`; the clock starts at the same
+instant. Each token then derives its own curve from `sha256(seed ‖ index)`, so the tokens inside one
+box unlock at different rates and no two boxes look alike. The seed is part of the box, not a secret:
+the marketplace, the chart and `claim_vested` all recompute the same curve from it.
 
 **Harvesting** — `claim_vested` walks every token, recomputes its curve on-chain, and transfers
 whatever vested since the last claim. Curves are monotonic, so the amounts only ever grow; a
@@ -172,7 +177,7 @@ server/src
 ├── auth/siws.ts             CAIP-122 challenge → Ed25519 verify → JWT
 ├── services/coingecko.ts    categories, prices, token metadata (10 min cache)
 ├── services/jupiter.ts      quote + swap-instructions
-├── services/basket.ts       weighted random basket (5 min anti-reroll cache)
+├── services/plannedBox.ts   weighted random box (5 min anti-reroll cache)
 ├── services/boxes.ts        co-signed create_box transaction
 ├── services/marketplace.ts  getProgramAccounts indexer + privacy rule
 └── bootstrap/testWallet.ts  deterministic funded wallet + banner
@@ -194,10 +199,10 @@ client/src
 `@solana-program/*` instruction packages, on the server, the deploy scripts and in the browser.
 
 **On-chain first.** Box composition, escrow, vesting state and bids are all in PDAs. The backend
-holds only short-lived caches (baskets, SIWS nonces, prices) and the JWT secret.
+holds only short-lived caches (rolled boxes, SIWS nonces, prices) and the JWT secret.
 
 **Two signers for `create_box`.** The user pays and receives; the backend authority co-signs so a
-box can only exist with a basket the backend actually priced. The backend never holds user funds.
+box can only exist with contents the backend actually priced. The backend never holds user funds.
 
 **Sealed privacy is enforced in the API.** A sealed box's vault is public on-chain, but
 `GET /api/marketplace` omits the `tokens` array entirely until `start_ts > 0`, exposing only the
@@ -206,6 +211,11 @@ minted value, category, duration and bids.
 **Curves are computed twice on purpose.** `curves.rs` is authoritative; `shared/src/vesting.ts`
 mirrors it so the chart can be drawn before any tokens move. The two implementations are kept in
 lockstep and the Rust side is unit tested for monotonicity and completeness.
+
+**Artwork is generated, not pinned.** The mints carry no metadata, so a box's picture is an SVG the
+API builds from its tokens and seed — each symbol drifting on its own slow path — and serves at
+`/api/boxes/:nftMint/image.svg`. The wallet card and the detail page load that URL directly, so
+there is no IPFS pin to lose and the art cannot disagree with the box.
 
 **One transaction, not three.** Jupiter's `setupInstructions` create the destination ATAs, then the
 same transaction creates the vault ATAs and calls `create_box`. Address lookup tables keep the
@@ -216,17 +226,19 @@ size error instead of a malformed transaction.
 
 ## Vesting curves
 
-Each token derives `sub_seed = sha256(vrf_seed ‖ u32_le(index))`, which selects one of four
-archetypes and its parameters:
+Every box carries a 32-byte seed, rolled by the backend when it prices the box and committed in
+`BoxState.seed` at creation. A token's schedule is derived from `sha256(seed ‖ index)`, so each token
+in a box twists differently and the same seed is never rolled twice.
 
-| # | Curve                   | Formula                                        |
-| - | ----------------------- | ---------------------------------------------- |
-| 0 | Logarithmic front-load  | `ln(1 + kx) / ln(1 + k)`                       |
-| 1 | Exponential back-load   | `(e^{kx} − 1) / (e^k − 1)`                     |
-| 2 | Sine-wave pulse         | `x − sin(2πnx)/(2πn)` (monotonic, wavy rate)   |
-| 3 | Random step-cliff       | five seeded cliffs, weighted, 3 % ramps        |
+The curve is five seeded segments joined with straight lines: segment durations run 1–9 units of the
+window, segment amounts 0–9 units of the supply. A curve can therefore be front-loaded, back-loaded,
+or hold flat and then burst. It is non-decreasing by construction, starts at zero and lands exactly
+on the token's total when the window closes.
 
-All four are non-decreasing on `[0,1]` and reach exactly 1 at the end of the window.
+`anchor/programs/twisted-mystery-box/src/curves.rs` is authoritative and is unit-tested for
+monotonicity, both endpoints, per-token variety and non-linearity. `shared/src/vesting.ts` mirrors it
+bit-for-bit (`BigInt` where Rust uses `u128`), which is what the API reports as `unlockedFraction`
+and what the detail chart draws — the same curve, recomputed rather than trusted.
 
 ---
 
@@ -240,16 +252,18 @@ All four are non-decreasing on `[0,1]` and reach exactly 1 at the end of the win
 | POST   | `/api/auth/verify`              | –    | verify signature, issue JWT                 |
 | GET    | `/api/auth/me`                  | JWT  | wallet + balance                            |
 | GET    | `/api/categories`               | –    | CoinGecko categories (cached)               |
-| GET    | `/api/categories/:id/tokens`    | –    | tradable Solana tokens in a category        |
+| GET    | `/api/categories/:id/tokens`    | –    | tradable Solana tokens + community vote     |
 | GET    | `/api/prices/sol`               | –    | SOL/EUR + SOL/USD                           |
 | GET    | `/api/tokens?mints=`            | –    | symbols, logos, USD prices                  |
 | GET    | `/api/tokens/search?q=`         | –    | token picker (symbol/name, by liquidity)    |
 | GET    | `/api/tokens/:mint/profile`     | –    | CoinGecko detail in euro (popover)          |
-| POST   | `/api/boxes/plan`               | JWT  | basket plan: category roll or `tokens[]`    |
+| POST   | `/api/boxes/plan`               | JWT  | box plan: category roll or `tokens[]`    |
 | POST   | `/api/boxes/prepare`            | JWT  | co-signed swap + `create_box` transaction   |
 | POST   | `/api/boxes/:nftMint/fulfill`   | JWT  | local VRF fulfilment                        |
+| POST   | `/api/boxes/finalize`           | JWT  | co-sign the box with its seed               |
 | GET    | `/api/marketplace`              | –    | every box, sealed ones redacted             |
 | GET    | `/api/boxes/:nftMint`           | –    | one box with vesting details                |
+| GET    | `/api/boxes/:nftMint/image.svg` | –    | generated animated artwork                  |
 | POST   | `/api/dev/airdrop`              | –    | dev: airdrop SOL                            |
 | POST   | `/api/dev/time-travel`          | –    | dev: advance Surfpool's clock               |
 
@@ -260,8 +274,15 @@ access. Use **+1d** in the UI's dev bar to watch curves release.
 
 ## External dependencies and fallbacks
 
-* **CoinGecko** — categories, prices and contract addresses. On 429/timeout the server serves a
-  static Solana dataset (`source: "fallback"` in the payload) so the app still runs.
+* **CoinGecko** — categories, prices and contract addresses. A coin is only offered when
+  CoinGecko's own catalogue gives it a Solana address (`platforms.solana`), and that address has to
+  be a live token account on the validator before it reaches the list; there is no ticker matching,
+  so a same-symbol token on another chain cannot stand in. Jupiter is then consulted **by mint**
+  only (enrichment and the swap quote), never by symbol. On 429/timeout the server serves a static
+  Solana dataset (`source: "fallback"` in the payload) so the app still runs. Community sentiment is
+  a separate `/coins/{id}` call per coin — the batch endpoints do not carry it — cached for 10
+  minutes and capped at `SENTIMENT_MAX_COINS` (12) per request; the offline dataset has no votes, so
+  a `Sentiment` roll is refused with a clear error rather than faked.
 * **Jupiter** — quotes and swap instructions. With `SWAP_PROVIDER=auto` (default) an unreachable
   Jupiter degrades to **demo mode**: the backend mints throwaway SPL tokens in the same
   transaction, so creating, unsealing, harvesting and bidding all remain testable offline. Set
@@ -271,14 +292,14 @@ access. Use **+1d** in the UI's dev bar to watch curves release.
 
 ## Extensions beyond the written spec
 
-Three fields/instructions were added because the spec's own requirements needed them:
+Three fields were added to the accounts because the rest of the app needs them:
 
-1. `BoxState.value_usd_cents` — so `initial_value_usd` can be served for **sealed** boxes without
-   leaking composition. `create_box` therefore also takes the value.
-2. `BoxState.vrf_fulfilled` — `unseal_box` writes a provisional seed; `claim_vested` refuses to
-   pay out until `fulfill_unseal` has settled the real one, otherwise re-seeding could re-roll a
-   curve after a claim.
-3. `fulfill_unseal(randomness)` — the local/fallback oracle callback the spec asks for.
+1. `BoxState.value_usd_cents` — the funded value in euro cents, so a box can be priced without
+   re-deriving it from the tokens. `create_box` therefore also takes the value.
+2. `BoxState.seed` — the 32-byte seed every token's vesting schedule derives from, rolled by the
+   backend at pricing time and fixed for the box's life.
+3. `BoxToken.weight_bps` — each token's share of the box in basis points, recorded so the generated
+   artwork (and any client) can size the token without needing a price.
 
 ---
 
@@ -304,7 +325,7 @@ cd client && bun run dev
 | --------------------------------------------- | ------ |
 | wallet funding                                | pass   |
 | SIWS challenge → signature → JWT              | pass   |
-| CoinGecko category → weighted 3–4 token basket | pass |
+| CoinGecko category → weighted 3–4 token box | pass |
 | Jupiter quotes + `/swap-instructions`          | pass   |
 | prepared transaction sequence (swap legs + vaults + box) | pass |
 | `create_box` mints the NFT and escrows the vault | pass |

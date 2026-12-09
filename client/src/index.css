@@ -1226,75 +1226,11 @@ button:focus-visible,
     linear-gradient(180deg, #f8fbff, #eaf3fd);
 }
 
-.sealed__box {
-  position: relative;
-  width: 190px;
-  height: 150px;
-  perspective: 700px;
-  animation: float 6s ease-in-out infinite;
-}
-
-.sealed__lid,
-.sealed__body {
-  top: 46px;
-  bottom: 0;
-  background: linear-gradient(160deg, #dfe7ff, #c8d6ff 62%, #b9c9fb);
-  border: 1px solid #b9c7f0;
-  box-shadow: inset 0 -22px 40px -26px rgba(47, 91, 232, 0.35);
-}
-
-.sealed__body {
-  top: 46px;
-  bottom: 0;
-  background: linear-gradient(160deg, #dfe7ff, #c8d6ff 62%, #b9c9fb);
-  border: 1px solid #b9c7f0;
-  box-shadow: inset 0 -22px 40px -26px rgba(47, 91, 232, 0.35);
-}
-
-.sealed__lid {
-  top: 20px;
-  height: 44px;
-  background: linear-gradient(160deg, #cfdaff, #aebff5);
-  border: 1px solid #b9c7f0;
-  transform: rotateX(-18deg);
-  transform-origin: bottom center;
-  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.sealed--unsealed .sealed__lid {
-  transform: rotateX(-64deg) translateY(-22px);
-}
-
-.sealed__ribbon {
-  position: absolute;
-  left: 50%;
-  top: 20px;
-  bottom: 0;
-  width: 26px;
-  transform: translateX(-50%);
-  background: linear-gradient(180deg, #4f7cff, #2f5be8);
-  box-shadow: 0 0 22px rgba(47, 91, 232, 0.35);
-}
-
-.sealed__ribbon::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 34%;
-  width: 34px;
-  height: 34px;
-  transform: translate(-50%, -50%) rotate(45deg);
-  border-radius: 8px;
-  background: #2f5be8;
-  box-shadow: 0 0 24px rgba(47, 91, 232, 0.4);
-}
-
-.sealed__glow {
-  position: absolute;
-  inset: auto 0 -40px 0;
-  height: 120px;
-  background: radial-gradient(closest-side, rgba(47, 91, 232, 0.18), transparent);
-  filter: blur(6px);
+.sealed__art {
+  width: 232px;
+  height: 232px;
+  border-radius: 26px;
+  box-shadow: 0 26px 60px -34px rgba(23, 32, 64, 0.6);
 }
 
 .sealed__question {
@@ -1376,6 +1312,23 @@ button:focus-visible,
   background: linear-gradient(90deg, var(--violet), var(--cyan));
 }
 
+/*
+ * The marketplace tile's bar tracks value leaving the box, so it follows the
+ * same scale as the "% unlocked" badge — green while full, red once empty —
+ * rather than the generic weight gradient above.
+ */
+.token-row__bar--up span {
+  background: var(--green);
+}
+
+.token-row__bar--warn span {
+  background: var(--amber);
+}
+
+.token-row__bar--down span {
+  background: var(--red);
+}
+
 .token-row__amount {
   text-align: right;
   font-family: var(--font-mono);
@@ -1389,6 +1342,39 @@ button:focus-visible,
 .chart {
   height: 300px;
   margin: 0 -8px -8px;
+}
+
+/* One small chart per token: each has its own unit scale, so they sit in a grid
+   instead of sharing one axis. */
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.chart-cell {
+  min-width: 0;
+}
+
+.chart-cell__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.chart-cell__symbol {
+  font-weight: 600;
+}
+
+.chart--small {
+  height: 150px;
+  margin: 0;
+}
+
+.chart-cell__price {
+  margin: 6px 0 0;
 }
 
 .chart-legend {
@@ -1892,6 +1878,83 @@ button:focus-visible,
   gap: 8px;
   min-width: 0;
   font-size: 12.5px;
+}
+
+/* --------------------------------------------------------------------------
+   Community sentiment (create modal)
+   -------------------------------------------------------------------------- */
+
+/* Avatar + name · vote bar · price. Three columns so the bars line up. */
+.cat-token-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.cat-token-row__price {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sentiment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sentiment__track {
+  position: relative;
+  width: 54px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.sentiment__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+}
+
+.sentiment__fill--up {
+  background: var(--green);
+}
+
+.sentiment__fill--down {
+  background: var(--red);
+}
+
+/* The 50 % line: without it a 70 % bar reads like "70 % confident". */
+.sentiment__mid {
+  position: absolute;
+  inset: 0 auto 0 calc(50% - 1px);
+  width: 2px;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.sentiment__value {
+  min-width: 30px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-align: right;
+}
+
+.sentiment__value.up {
+  color: var(--green);
+}
+
+.sentiment__value.down {
+  color: var(--red);
+}
+
+.sentiment--empty {
+  min-width: 54px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  text-align: center;
 }
 
 .link-button {

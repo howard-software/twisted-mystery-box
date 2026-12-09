@@ -49,11 +49,11 @@ export function MarketplacePage() {
       <section className="hero">
         <div>
           <h1>
-            Weighted baskets that <em>unlock linearly</em>
+            Weighted boxes that <em>twist as they unlock</em>
           </h1>
           <p>
-            Every box escrows a weighted basket of Solana tokens that unlocks in a straight line
-            over its window. Claim what has vested, or bid for the whole thing.
+            Every box escrows a weighted box of Solana tokens, each on its own seeded schedule.
+            Claim what has vested, or bid for the whole thing.
           </p>
           <div className="hero__actions">
             <Button size="lg" onClick={() => navigate("/create")}>
@@ -87,7 +87,7 @@ export function MarketplacePage() {
                 <li>Choose a CoinGecko category and a EUR value.</li>
                 <li>The backend rolls 3–4 liquid mints and quotes a Jupiter route.</li>
                 <li>You sign the setup transactions, then the box NFT is co-signed and minted.</li>
-                <li>Every token unlocks linearly from the mint; harvest whatever has vested.</li>
+                <li>Every token unlocks on its own seeded curve; harvest whatever has vested.</li>
               </ol>
             </div>
           </div>

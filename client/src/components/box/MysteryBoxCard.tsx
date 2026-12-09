@@ -2,7 +2,7 @@ import { Badge } from "../ui/Badge";
 import { CardBody, CardFooter, CardHeader, Card } from "../ui/Card";
 import type { BoxDto } from "../../lib/api";
 import { useSolPrice } from "../../hooks/useSolPrice";
-import { boxFundedValueEur, boxValueEur } from "../../lib/boxValue";
+import { boxFundedValueEur, boxValueEur, boxVestedFraction } from "../../lib/boxValue";
 import { useEurPerUsd } from "../../lib/fx";
 import {
   categoryLabel,
@@ -14,6 +14,23 @@ import {
   timeAgo,
 } from "../../lib/format";
 
+/**
+ * "Unlocked" counts what has already left the box, so the colour scale runs the
+ * other way from a progress bar: a freshly minted box is green (nothing gone
+ * yet), a fully vested one is red (empty), amber in between.
+ */
+function unlockTone(percent: number): "up" | "warn" | "down" {
+  if (percent >= 75) return "down";
+  if (percent <= 25) return "up";
+  return "warn";
+}
+
+const UNLOCK_COLOR: Record<"up" | "warn" | "down", string> = {
+  up: "var(--green)",
+  warn: "var(--amber)",
+  down: "var(--red)",
+};
+
 /** Marketplace grid tile. Contents are public, so every box lists its tokens. */
 export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: BoxDto) => void }) {
   const { price: solPrice } = useSolPrice();
@@ -23,8 +40,9 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
   const harvested = value < funded - 0.005;
   const label = categoryLabel(box.categoryId);
   const progress = Math.round(box.unlockProgress * 100);
-  // Amber around the half-way mark, red while barely started, green otherwise.
-  const progressTone = progress < 10 ? "down" : progress >= 40 && progress <= 60 ? "warn" : "up";
+  // What the curves have released, weighted by value — not the share of time.
+  const unlocked = Math.round(boxVestedFraction(box) * 100);
+  const progressTone = unlockTone(unlocked);
 
   return (
     <Card
@@ -38,7 +56,7 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
           onOpen(box);
         }
       }}
-      aria-label={`${box.name ?? label}, ${progress}% unlocked`}
+      aria-label={`${box.name ?? label}, ${unlocked}% unlocked`}
     >
       <CardHeader
         title={box.name ?? label}
@@ -49,7 +67,7 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
         }
         action={
           <Badge tone={progressTone}>
-            {progress}% unlocked
+            {unlocked}% unlocked
           </Badge>
         }
       />
@@ -80,24 +98,30 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
         </div>
 
         <div className="stack" style={{ gap: 6 }}>
-          {(box.tokens ?? []).slice(0, 4).map((token) => (
-            <div key={token.mint} className="row row--between" style={{ fontSize: 12.5 }}>
-              <span className="row" style={{ gap: 8 }}>
-                <span
-                  className="token-row__avatar"
-                  style={{ width: 20, height: 20, fontSize: 8 }}
-                  aria-hidden
-                >
-                  {initials(token.symbol)}
+          {(box.tokens ?? []).slice(0, 4).map((token) => {
+            const unlocked = Math.round(token.unlockedFraction * 100);
+            return (
+              <div key={token.mint} className="row row--between" style={{ fontSize: 12.5 }}>
+                <span className="row" style={{ gap: 8 }}>
+                  <span
+                    className="token-row__avatar"
+                    style={{ width: 20, height: 20, fontSize: 8 }}
+                    aria-hidden
+                  >
+                    {initials(token.symbol)}
+                  </span>
+                  <span>{token.symbol}</span>
                 </span>
-                <span>{token.symbol}</span>
-              </span>
-              <span className="mono tiny" style={{ color: "var(--lime)" }}>
-                {Math.round(token.unlockedFraction * 100)}% unlocked
-              </span>
-            </div>
-          ))}
-          <div className="token-row__bar" aria-label={`${progress}% of duration elapsed`}>
+                <span className="mono tiny" style={{ color: UNLOCK_COLOR[unlockTone(unlocked)] }}>
+                  {unlocked}% unlocked
+                </span>
+              </div>
+            );
+          })}
+          <div
+            className={`token-row__bar token-row__bar--${progressTone}`}
+            aria-label={`${progress}% of duration elapsed`}
+          >
             <span style={{ width: `${progress}%` }} />
           </div>
         </div>

@@ -86,6 +86,21 @@ export function useSiwsAuth(): SiwsAuth {
     }
   }, [account, session]);
 
+  // The stored token can outlive its validity — most often because the API
+  // restarted with a new per-boot JWT secret. Any authed call then 401s; drop
+  // the dead session so the sign-in gate comes back instead of every action
+  // failing with a message the user cannot act on.
+  useEffect(() => {
+    const onUnauthorized = () => {
+      if (!currentSession) return;
+      setSession(null);
+      setStatus("idle");
+      setError("Your session expired — sign in again.");
+    };
+    window.addEventListener("tmb:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("tmb:unauthorized", onUnauthorized);
+  }, []);
+
   const signIn = useCallback(async (): Promise<SiwsSession> => {
     if (!account) throw new Error("connect a wallet first");
     setError(null);

@@ -10,10 +10,11 @@ import { address, type Address } from "@solana/kit";
 import { getBoxName } from "./boxNames";
 import { fetchMint } from "@solana-program/token";
 import {
-  describeVesting,
   decodeBidState,
   decodeBoxState,
   DISCRIMINATOR_BASE58,
+  elapsedSince,
+  vestedAmount,
   type BidStateAccount,
   type BoxStateAccount,
 } from "../../../shared/src/index";
@@ -39,10 +40,13 @@ export interface BoxTokenDto {
   totalAmount: string;
   claimedAmount: string;
   claimableNow: string;
+  /** Share of the box this token was bought with, in basis points. */
+  weightBps: number;
   priceUsd: number | null;
   valueUsd: number | null;
-  /** Linear schedule position for this token. */
+  /** Share of the window that has run (time, not value). */
   progress: number;
+  /** Share of this token's allocation its own curve has released. */
   unlockedFraction: number;
   lockedFraction: number;
 }
@@ -60,6 +64,8 @@ export interface BoxDto {
   initialValueUsd: number;
   currentValueUsd: number | null;
   unlockProgress: number;
+  /** Hex seed behind every token's schedule; the chart rebuilds them from it. */
+  seed: string;
   bids: BidDto[];
   highestBidLamports: string;
   tokens?: BoxTokenDto[];
@@ -153,6 +159,7 @@ export async function toBoxDto(
     initialValueUsd: Number(box.valueUsdCents) / 100,
     currentValueUsd: null,
     unlockProgress: progress,
+    seed: Buffer.from(box.seed).toString("hex"),
     bids: boxBids,
     highestBidLamports: boxBids[0]?.amountLamports ?? "0",
     addressBook: {},
@@ -163,6 +170,7 @@ export async function toBoxDto(
   const addressBook: Record<string, string> = {};
   const tokens: BoxTokenDto[] = [];
   let currentValue = 0;
+  const elapsed = elapsedSince(box.startTs, BigInt(now));
 
   for (const [index, token] of box.tokens.entries()) {
     const info = meta.get(token.mint);
@@ -171,10 +179,11 @@ export async function toBoxDto(
     const symbol = info?.symbol ?? token.mint.slice(0, 4);
     if (info) addressBook[symbol] = token.mint;
 
-    const vesting = describeVesting(box.startTs, box.durationSecs, BigInt(now));
+    // Each token runs its own curve; the mirror of `claim_vested`.
+    const vested = vestedAmount(token.totalAmount, elapsed, box.durationSecs, box.seed, index);
+    const unlockedFraction =
+      token.totalAmount > 0n ? Number(vested) / Number(token.totalAmount) : 0;
     const total = Number(token.totalAmount) / 10 ** decimals;
-    const vested = total * vesting.unlockedFraction;
-    const claimed = Number(token.claimedAmount) / 10 ** decimals;
     const tokenValue = price === null ? null : total * price;
     if (tokenValue !== null) currentValue += tokenValue;
 
@@ -186,12 +195,13 @@ export async function toBoxDto(
       decimals,
       totalAmount: token.totalAmount.toString(),
       claimedAmount: token.claimedAmount.toString(),
-      claimableNow: (Math.max(0, vested - claimed) * 10 ** decimals).toFixed(0),
+      claimableNow: (vested > token.claimedAmount ? vested - token.claimedAmount : 0n).toString(),
+      weightBps: token.weightBps,
       priceUsd: price,
       valueUsd: tokenValue,
-      progress: vesting.progress,
-      unlockedFraction: vesting.unlockedFraction,
-      lockedFraction: vesting.lockedFraction,
+      progress,
+      unlockedFraction,
+      lockedFraction: 1 - unlockedFraction,
     });
   }
 

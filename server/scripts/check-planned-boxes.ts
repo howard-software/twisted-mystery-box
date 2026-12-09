@@ -1,5 +1,5 @@
-/** Prints the basket each category rolls, to prove categories differ. */
-import { buildRandomBasket } from "../src/services/basket";
+/** Prints the box each category rolls, to prove categories differ. */
+import { buildRandomPlannedBox } from "../src/services/plannedBox";
 
 const categories = process.argv.slice(2).length
   ? process.argv.slice(2)
@@ -17,9 +17,9 @@ const wallet = "B1F3k2WK3KvpyzTwXLnuWEYh5LhQ8CYec7uMtxkLuAUF";
 for (const category of categories) {
   try {
     // Vary the amount so the 5-minute anti-reroll cache never answers.
-    const basket = await buildRandomBasket(wallet, category, 1 + Math.random() * 4);
+    const box = await buildRandomPlannedBox(wallet, category, 1 + Math.random() * 4);
     console.log(
-      `${category.padEnd(26)} ${basket.provider.padEnd(8)} ${basket.source.padEnd(9)} ${basket.tokens
+      `${category.padEnd(26)} ${box.provider.padEnd(8)} ${box.source.padEnd(9)} ${box.tokens
         .map((token) => token.symbol)
         .join(" · ")}`,
     );

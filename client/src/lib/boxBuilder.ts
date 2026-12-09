@@ -1,7 +1,7 @@
 /**
  * Client-side create-box transaction.
  *
- * The server prices the basket and issues the swap legs; everything else —
+ * The server prices the box and issues the swap legs; everything else —
  * token accounts, `create_box`, the messages, the signature sets — is assembled
  * here. Setup transactions are signed and sent by the wallet alone; the final
  * one carries the co-signature the backend returns after auditing it.
@@ -36,6 +36,7 @@ import {
   TOKEN_2022_PROGRAM_ADDRESS,
 } from "@shared";
 import type { BoxPlanResponse } from "./api";
+import { hexToBytes } from "./hex";
 import { rpc } from "./solana";
 
 export interface BuiltBox {
@@ -192,8 +193,11 @@ export async function buildCreateBoxTransactions(params: {
     nftAta,
     categoryId,
     durationSecs: BigInt(durationSecs),
-    valueUsdCents: BigInt(plan.basket.valueUsdCents),
+    valueUsdCents: BigInt(plan.box.valueUsdCents),
+    // The seed the backend rolled for this plan; the box's whole twist.
+    seed: hexToBytes(plan.seed),
     amounts: plan.tokens.map((token) => BigInt(token.amount)),
+    weights: plan.box.tokens.map((token) => token.weightBps),
     tokens: triples,
   });
 

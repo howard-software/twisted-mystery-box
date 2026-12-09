@@ -2,6 +2,14 @@
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3001";
 
+/**
+ * Animated artwork for a box NFT: an SVG this API generates from the box's own
+ * tokens and seed, so it needs no IPFS pin or on-chain metadata.
+ */
+export function boxArtUrl(nftMint: string): string {
+  return `${API_URL}/api/boxes/${encodeURIComponent(nftMint)}/image.svg`;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -34,6 +42,13 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
       payload && typeof payload === "object" && "error" in payload
         ? String((payload as { error: unknown }).error)
         : `Request failed (${response.status})`;
+    // A 401 on a request that carried a session means the token is stale: the
+    // server mints a fresh per-boot secret when JWT_SECRET is unset, so a
+    // restart invalidates every stored session. Announce it so the auth store
+    // can drop the token and show the sign-in gate again.
+    if (response.status === 401 && token && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("tmb:unauthorized"));
+    }
     throw new ApiError(message, response.status);
   }
   return payload as T;
@@ -67,6 +82,8 @@ export interface BoxTokenDto {
   totalAmount: string;
   claimedAmount: string;
   claimableNow: string;
+  /** Share of the box this token was bought with, in basis points. */
+  weightBps: number;
   priceUsd: number | null;
   valueUsd: number | null;
   progress: number;
@@ -87,13 +104,15 @@ export interface BoxDto {
   initialValueUsd: number;
   currentValueUsd: number | null;
   unlockProgress: number;
+  /** Hex seed behind every token's schedule; the chart rebuilds them from it. */
+  seed: string;
   bids: BidDto[];
   highestBidLamports: string;
   tokens?: BoxTokenDto[];
   addressBook: Record<string, string>;
 }
 
-export interface BasketTokenDto {
+export interface PlannedBoxTokenDto {
   mint: string;
   symbol: string;
   name: string;
@@ -105,22 +124,22 @@ export interface BasketTokenDto {
   priceUsd: number | null;
 }
 
-export interface BasketDto {
+export interface PlannedBoxDto {
   id: string;
   categoryId: string;
   eurAmount: number;
   provider: "jupiter" | "mock";
   source: "coingecko" | "fallback";
-  strategy: BasketStrategy;
+  strategy: BoxStrategy;
   solPriceEur: number;
   solPriceUsd: number;
   totalLamports: string;
   valueUsdCents: string;
   expiresAt: number;
-  /** Distinct baskets left in the current 5-minute window. */
+  /** Distinct boxes left in the current 5-minute window. */
   rerollsLeft?: number;
   rerollLimit?: number;
-  tokens: BasketTokenDto[];
+  tokens: PlannedBoxTokenDto[];
 }
 
 export interface PrepareResponse {
@@ -129,12 +148,12 @@ export interface PrepareResponse {
   transaction: string;
   nftMint: string;
   boxAddress: string;
-  basket: BasketDto;
+  box: PlannedBoxDto;
   provider: "jupiter" | "mock";
   expiresAt: number;
 }
 
-export type BasketStrategy = "random" | "liquidity" | "market-cap" | "custom";
+export type BoxStrategy = "random" | "liquidity" | "market-cap" | "sentiment" | "custom";
 
 export interface WireInstructionDto {
   programAddress: string;
@@ -145,9 +164,11 @@ export interface WireInstructionDto {
 export interface BoxPlanResponse {
   nftMint: string;
   provider: "jupiter" | "mock";
-  basket: BasketDto;
+  box: PlannedBoxDto;
   tokens: Array<{ mint: string; amount: string; decimals: number }>;
   legs: Array<{ instructions: WireInstructionDto[]; mintSecret?: number[] }>;
+  /** Hex seed the per-token vesting schedules derive from. */
+  seed: string;
   expiresAt: number;
 }
 
@@ -206,6 +227,11 @@ export interface CategoryToken {
   priceUsd: number | null;
   marketCap: number | null;
   priceChange24h: number | null;
+  /**
+   * CoinGecko community "price up?" vote, 0–100. Null when nobody has voted or
+   * the server did not look this coin up — never a default 50.
+   */
+  sentimentUp: number | null;
 }
 
 export const api = {
@@ -245,7 +271,7 @@ export const api = {
     }),
   me: (token: string) =>
     request<{ wallet: string; balanceLamports: string }>("/api/auth/me", {}, token),
-  /** Priced basket + swap legs; the browser assembles the transaction. */
+  /** Priced box + swap legs; the browser assembles the transaction. */
   plan: (
     body: {
       name: string;
@@ -253,7 +279,7 @@ export const api = {
       eurAmount: number;
       durationSecs: number;
       nftMint: string;
-      strategy?: BasketStrategy;
+      strategy?: BoxStrategy;
       /** Hand-picked tokens for a custom box, 3–4 `{ mint, eur }` entries. */
       tokens?: Array<{ mint: string; eur: number }>;
     },
@@ -271,7 +297,7 @@ export const api = {
       categoryId: string;
       eurAmount: number;
       durationSecs: number;
-      strategy?: BasketStrategy;
+      strategy?: BoxStrategy;
     },
     token: string,
   ) =>

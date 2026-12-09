@@ -1,4 +1,4 @@
-import type { BasketStrategy } from "./strategies";
+import type { BoxStrategy } from "./strategies";
 
 /**
  * `POST /api/boxes/prepare` — builds the single transaction that funds a box.
@@ -38,6 +38,7 @@ import {
   getMintToInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
+import { randomBytes } from "node:crypto";
 import {
   buildCreateBoxInstruction,
   findAssociatedTokenAddress,
@@ -47,7 +48,7 @@ import {
 import { getBackendSigner, getDeployment } from "../deployment";
 import { generateKeypair, signerFromSecret } from "../keys";
 import { rpc } from "../solana";
-import { buildRandomBasket, toPublicBasket, type Basket } from "./basket";
+import { buildRandomPlannedBox, toPublicPlannedBox, type PlannedBox } from "./plannedBox";
 import { getSwapInstructions, swapInstructionList } from "./jupiter";
 
 export interface PrepareBoxInput {
@@ -55,7 +56,7 @@ export interface PrepareBoxInput {
   categoryId: string;
   eurAmount: number;
   durationSecs: number;
-  strategy?: BasketStrategy;
+  strategy?: BoxStrategy;
 }
 
 export interface PrepareBoxResult {
@@ -65,7 +66,7 @@ export interface PrepareBoxResult {
   transaction: string;
   nftMint: string;
   boxAddress: string;
-  basket: Awaited<ReturnType<typeof toPublicBasket>>;
+  box: Awaited<ReturnType<typeof toPublicPlannedBox>>;
   provider: "jupiter" | "mock";
   expiresAt: number;
 }
@@ -74,7 +75,7 @@ const MAX_TRANSACTION_BYTES = 1232;
 
 /** Instructions that create the demo mints used by the offline provider. */
 async function demoMintInstructions(
-  basket: Basket,
+  box: PlannedBox,
   wallet: Address,
   backend: KeyPairSigner,
 ): Promise<{
@@ -91,7 +92,7 @@ async function demoMintInstructions(
   const space = BigInt(getMintSize());
   const rent = await rpc.getMinimumBalanceForRentExemption(space).send();
 
-  for (const token of basket.tokens) {
+  for (const token of box.tokens) {
     if (!token.demoMintSecret) throw new Error(`demo mint missing for ${token.symbol}`);
     const mint = await signerFromSecret(Uint8Array.from(token.demoMintSecret));
     const [ata] = await findAssociatedTokenPda({
@@ -137,7 +138,7 @@ export async function prepareBox(input: PrepareBoxInput): Promise<PrepareBoxResu
   const { programId } = getDeployment();
   const backend = getBackendSigner();
 
-  const basket = await buildRandomBasket(wallet, categoryId, eurAmount, strategy);
+  const box = await buildRandomPlannedBox(wallet, categoryId, eurAmount, strategy);
   const nft = await generateKeypair();
   const [boxAddress] = await findBoxPda(programId, nft.signer.address);
   const nftAta = await findAssociatedTokenAddress(
@@ -186,10 +187,10 @@ export async function prepareBox(input: PrepareBoxInput): Promise<PrepareBoxResu
 
   const userAtaByMint = new Map<string, Address>();
 
-  if (basket.provider === "jupiter") {
+  if (box.provider === "jupiter") {
     // One message per swap: three full Jupiter routes would need ~90 unique
     // accounts, and a v0 message caps at 64.
-    for (const token of basket.tokens) {
+    for (const token of box.tokens) {
       if (!token.jupiterQuote) throw new Error(`missing quote for ${token.symbol}`);
       const swap = await getSwapInstructions(token.jupiterQuote, wallet);
       const lookupTables =
@@ -211,10 +212,10 @@ export async function prepareBox(input: PrepareBoxInput): Promise<PrepareBoxResu
   const createInstructions: Instruction[] = [];
   const extraSigners: KeyPairSigner[] = [nft.signer];
 
-  if (basket.provider === "mock") {
+  if (box.provider === "mock") {
     // One transaction per demo mint: four mints in a single message blow past
     // the 1232-byte limit.
-    const demo = await demoMintInstructions(basket, wallet, backend);
+    const demo = await demoMintInstructions(box, wallet, backend);
     for (const leg of demo.legs) {
       // `mintTo` is signed by the backend (it is the demo mint authority).
       transactions.push(await finalize(leg.instructions, [leg.signer, backend]));
@@ -226,7 +227,7 @@ export async function prepareBox(input: PrepareBoxInput): Promise<PrepareBoxResu
   // pushed the message past the 1232-byte limit for four-token boxes.
   const vaultInstructions: Instruction[] = [];
   const tokens = [];
-  for (const token of basket.tokens) {
+  for (const token of box.tokens) {
     const vaultAta = await findAssociatedTokenAddress(boxAddress, token.mint as Address);
     vaultInstructions.push(
       getCreateAssociatedTokenIdempotentInstruction({
@@ -252,8 +253,11 @@ export async function prepareBox(input: PrepareBoxInput): Promise<PrepareBoxResu
       nftAta,
       categoryId,
       durationSecs: BigInt(durationSecs),
-      valueUsdCents: basket.valueUsdCents,
-      amounts: basket.tokens.map((token) => token.amount),
+      valueUsdCents: box.valueUsdCents,
+      // The box's own twist: one seed, a different schedule per token.
+      seed: randomBytes(32),
+      amounts: box.tokens.map((token) => token.amount),
+      weights: box.tokens.map((token) => token.weightBps),
       tokens,
     }),
   );
@@ -265,8 +269,8 @@ export async function prepareBox(input: PrepareBoxInput): Promise<PrepareBoxResu
     transaction: transactions[transactions.length - 1]!,
     nftMint: nft.signer.address,
     boxAddress,
-    basket: await toPublicBasket(basket),
-    provider: basket.provider,
-    expiresAt: basket.expiresAt,
+    box: await toPublicPlannedBox(box),
+    provider: box.provider,
+    expiresAt: box.expiresAt,
   };
 }

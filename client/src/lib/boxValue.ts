@@ -11,7 +11,7 @@ function uiAmount(raw: string, decimals: number): number {
 }
 
 /**
- * Share of the basket still sitting in the vault (0..1).
+ * Share of the box still sitting in the vault (0..1).
  *
  * `claim_vested` moves tokens out and records them in `claimed_amount`, so the
  * vault holds `total - claimed`. Every token in a box shares one schedule and
@@ -29,16 +29,60 @@ function remainingFraction(tokens: BoxTokenDto[]): number {
   return fractions.reduce((sum, value) => sum + value, 0) / fractions.length;
 }
 
+/** Euro this token was bought with: its weight of the funded value. */
+export function tokenLegEur(fundedEur: number, token: BoxTokenDto): number {
+  return (fundedEur * token.weightBps) / 10_000;
+}
+
+/**
+ * Price per whole unit implied by what the leg paid.
+ *
+ * Market data is keyed by mint, and a demo basket's mints are fresh — nothing
+ * quotes them. The funded value is the one price such a token genuinely has, so
+ * it is what the UI shows, labelled as the mint price.
+ */
+export function tokenEntryPriceEur(fundedEur: number, token: BoxTokenDto): number | null {
+  const units = Number(token.totalAmount) / 10 ** token.decimals;
+  if (!Number.isFinite(units) || units <= 0) return null;
+  return tokenLegEur(fundedEur, token) / units;
+}
+
+/**
+ * Share of the box's value its curves have released (0..1).
+ *
+ * Priced boxes weight each token by what it is worth; a mock box carries no
+ * prices, so its tokens count equally. Box-level "unlocked" means value, while
+ * `unlockProgress` stays the share of the window that has run.
+ */
+export function boxVestedFraction(box: BoxDto): number {
+  const tokens = box.tokens ?? [];
+  if (tokens.length === 0) return box.unlockProgress;
+
+  const priced = tokens.filter((token) => token.valueUsd != null);
+  if (priced.length === tokens.length && priced.length > 0) {
+    const total = priced.reduce((sum, token) => sum + (token.valueUsd ?? 0), 0);
+    if (total > 0) {
+      const released = priced.reduce(
+        (sum, token) => sum + (token.valueUsd ?? 0) * token.unlockedFraction,
+        0,
+      );
+      return released / total;
+    }
+  }
+
+  return tokens.reduce((sum, token) => sum + token.unlockedFraction, 0) / tokens.length;
+}
+
 /**
  * What is still in the box, in euro.
  *
  * Harvested tokens are gone from the vault, so they must not be counted: a
- * priced basket is valued per leg from the amounts that remain. Mock baskets
+ * priced box is valued per leg from the amounts that remain. Mock boxes
  * mint demo tokens CoinGecko has never heard of, so there is no price to apply;
  * those fall back to the funded euro pro-rated by the share still escrowed.
  *
  * `initialValueUsd` needs no conversion despite its name: the API copies it
- * from the on-chain `value_usd_cents`, which the basket builder fills with the
+ * from the on-chain `value_usd_cents`, which the box builder fills with the
  * euro amount the buyer typed. `currentValueUsd` and `priceUsd` are real
  * dollars and convert at `eurPerUsd`.
  */

@@ -2,7 +2,7 @@
  * Twisted Mystery Box API.
  *
  * Stateless by design: the only server-side state is a set of short-lived
- * caches (baskets, SIWS nonces, price data). All box, escrow and bid state
+ * caches (boxes, SIWS nonces, price data). All box, escrow and bid state
  * lives on-chain in the Anchor program.
  */
 import { Hono } from "hono";
@@ -25,9 +25,16 @@ import { dropPlan, getPlan } from "./services/plans";
 import { cleanBoxName, setBoxName } from "./services/boxNames";
 import { getJupiterTokenIndex } from "./services/jupiterTokens";
 import { getTokenProfile } from "./services/coingecko";
-import { getCategories, getCoinsInCategory, getSolPrices, getTokenMeta } from "./services/coingecko";
+import {
+  getCategories,
+  getCoinsInCategory,
+  getCommunitySentiment,
+  getSolPrices,
+  getTokenMeta,
+} from "./services/coingecko";
 import { getCachedCategory, loadMarketCache } from "./services/marketCache";
 import { getBox, listBoxes } from "./services/marketplace";
+import { boxArtSvg } from "./services/boxArt";
 
 const app = new Hono();
 
@@ -89,8 +96,8 @@ app.get("/api/config", (c) => {
     devTools: config.devToolsEnabled,
     siwsDomain: config.siwsDomain,
     limits: {
-      minTokens: config.basketTokenRange[0],
-      maxTokens: config.basketTokenRange[1],
+      minTokens: config.boxTokenRange[0],
+      maxTokens: config.boxTokenRange[1],
       maxEur: config.maxEur,
     },
   });
@@ -154,11 +161,24 @@ app.get("/api/categories/:id/tokens", async (c) => {
   // sanity bound rather than a page size.
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 12), 1), 200);
   const { coins, source } = await getCoinsInCategory(categoryId);
+  const visible = coins.slice(0, limit);
+
+  // Community sentiment costs one request per coin and only exists for coins
+  // CoinGecko itself lists, so only the head of the list is looked up. Fallback
+  // coins carry a synthesised id, and a stray match would show another coin's
+  // vote, so they get no sentiment at all.
+  const sentiment =
+    source === "coingecko"
+      ? await getCommunitySentiment(
+          visible.slice(0, config.sentimentMaxCoins).map((coin) => coin.id),
+        )
+      : new Map<string, number | null>();
+
   return c.json({
     categoryId,
     source,
     total: coins.length,
-    tokens: coins.slice(0, limit).map((coin) => ({
+    tokens: visible.map((coin) => ({
       mint: coin.mint,
       symbol: coin.symbol,
       name: coin.name,
@@ -166,6 +186,7 @@ app.get("/api/categories/:id/tokens", async (c) => {
       priceUsd: coin.priceUsd,
       marketCap: coin.marketCap,
       priceChange24h: coin.priceChange24h,
+      sentimentUp: sentiment.get(coin.id) ?? null,
     })),
   });
 });
@@ -281,7 +302,7 @@ app.post("/api/boxes/prepare", async (c) => {
 
 /**
  * The client assembles the create transaction. This hands it the swap legs for
- * a basket the server has priced, and records the plan it will co-sign.
+ * a box the server has priced, and records the plan it will co-sign.
  */
 app.post("/api/boxes/plan", async (c) => {
   const wallet = await requireWallet(c);
@@ -393,6 +414,20 @@ app.get("/api/boxes/:nftMint", async (c) => {
   const box = await getBox(c.req.param("nftMint"));
   if (!box) throw new HTTPException(404, { message: "box not found" });
   return c.json(box);
+});
+
+/**
+ * The box NFT's artwork. Mints carry no metadata, so the picture is generated
+ * from the box's own tokens and seed and served here — an animated SVG that
+ * browsers animate inside `<img>`.
+ */
+app.get("/api/boxes/:nftMint/image.svg", async (c) => {
+  const box = await getBox(c.req.param("nftMint"));
+  if (!box) throw new HTTPException(404, { message: "box not found" });
+  return c.body(boxArtSvg(box), 200, {
+    "content-type": "image/svg+xml; charset=utf-8",
+    "cache-control": "public, max-age=300",
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -530,7 +565,7 @@ async function main(): Promise<void> {
 /**
  * CoinGecko's free tier allows only a handful of calls per minute, so the
  * category snapshots are filled slowly in the background (one every 12 s).
- * Once a category has been seen once, its basket survives later 429s.
+ * Once a category has been seen once, its box survives later 429s.
  */
 async function warmCategoryCache(): Promise<void> {
   try {

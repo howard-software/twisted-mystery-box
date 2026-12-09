@@ -38,6 +38,11 @@ export const config = {
   coingeckoApiKey: env("COINGECKO_API_KEY", ""),
   coingeckoCacheMs: envNumber("COINGECKO_CACHE_MS", 10 * 60 * 1000),
   coingeckoWarmIntervalMs: envNumber("COINGECKO_WARM_INTERVAL_MS", 12_000),
+  /**
+   * How many coins one sentiment pass may look up. CoinGecko has no batch vote
+   * endpoint, so this is a request budget, not a page size.
+   */
+  sentimentMaxCoins: envNumber("SENTIMENT_MAX_COINS", 12),
 
   jupiterBaseUrl: env("JUPITER_API_URL", "https://lite-api.jup.ag/swap/v1"),
   jupiterApiKey: env("JUPITER_API_KEY", ""),
@@ -46,10 +51,10 @@ export const config = {
   jupiterMaxAccounts: envNumber("JUPITER_MAX_ACCOUNTS", 40),
 
   swapProvider: swapProvider(),
-  basketCacheMs: envNumber("BASKET_CACHE_MS", 5 * 60 * 1000),
-  /** Distinct baskets allowed per wallet/category/amount before it locks. */
-  basketRerollLimit: envNumber("BASKET_REROLL_LIMIT", 2),
-  basketTokenRange: [3, 4] as const,
+  boxCacheMs: envNumber("BOX_CACHE_MS", 5 * 60 * 1000),
+  /** Distinct boxes allowed per wallet/category/amount before it locks. */
+  boxRerollLimit: envNumber("BOX_REROLL_LIMIT", 2),
+  boxTokenRange: [3, 4] as const,
   maxEur: envNumber("MAX_EUR", 100),
 
   testUserSecret: env("TEST_USER_SECRET", ""),

@@ -53,7 +53,7 @@ services:
     restart: "no"
 
   # ---------------------------------------------------------------------------
-  # Bun API: SIWS auth, CoinGecko baskets, Jupiter swaps, co-signed create_box,
+  # Bun API: SIWS auth, CoinGecko boxes, Jupiter swaps, co-signed create_box,
   # marketplace indexer, Surfpool dev helpers.
   # ---------------------------------------------------------------------------
   server:

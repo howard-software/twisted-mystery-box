@@ -1,7 +1,7 @@
 /**
  * Plan → client-side assembly.
  *
- * The server prices the basket and returns the swap instructions it is willing
+ * The server prices the box and returns the swap instructions it is willing
  * to co-sign; the browser builds the message, adds its own NFT mint keypair, and
  * asks for the backend signature over the compiled bytes.
  */
@@ -21,6 +21,7 @@ import {
   type Instruction,
   type KeyPairSigner,
 } from "@solana/kit";
+import { randomBytes } from "node:crypto";
 import { getBackendSigner, getDeployment } from "../deployment";
 import { rpc } from "../solana";
 import { generateKeypair } from "../keys";
@@ -29,14 +30,14 @@ import {
   findAssociatedTokenAddress,
 } from "../../../shared/src/index";
 import {
-  buildCustomBasket,
-  buildRandomBasket,
-  toPublicBasket,
-  type Basket,
+  buildCustomPlannedBox,
+  buildRandomPlannedBox,
+  toPublicPlannedBox,
+  type PlannedBox,
   type CustomSelection,
-} from "./basket";
+} from "./plannedBox";
 import type { BoxPlan } from "./plans";
-import type { BasketStrategy } from "./strategies";
+import type { BoxStrategy } from "./strategies";
 import { getSwapInstructions, swapInstructionList } from "./jupiter";
 import { putPlan } from "./plans";
 import { buildCreateBoxInstruction, findBoxPda } from "../../../shared/src/index";
@@ -57,9 +58,11 @@ export interface PlanLeg {
 export interface BoxPlanResponse {
   nftMint: string;
   provider: "jupiter" | "mock";
-  basket: Awaited<ReturnType<typeof toPublicBasket>>;
+  box: Awaited<ReturnType<typeof toPublicPlannedBox>>;
   tokens: Array<{ mint: string; amount: string; decimals: number }>;
   legs: PlanLeg[];
+  /** Hex seed the box's per-token vesting schedules derive from. */
+  seed: string;
   expiresAt: number;
 }
 
@@ -95,29 +98,29 @@ export async function buildBoxPlan(input: {
   eurAmount: number;
   durationSecs: number;
   nftMint: Address;
-  strategy?: BasketStrategy;
-  /** Hand-picked tokens; when present the basket is not rolled from a category. */
+  strategy?: BoxStrategy;
+  /** Hand-picked tokens; when present the box is not rolled from a category. */
   tokens?: CustomSelection[];
 }): Promise<BoxPlanResponse> {
   const { wallet, name, durationSecs, nftMint, strategy } = input;
-  const basket: Basket = input.tokens?.length
-    ? await buildCustomBasket(wallet, input.tokens)
-    : await buildRandomBasket(wallet, input.categoryId, input.eurAmount, strategy);
-  // A hand-built basket names its own category, so the plan records that one.
-  const categoryId = basket.categoryId;
-  const eurAmount = basket.eurAmount;
+  const box: PlannedBox = input.tokens?.length
+    ? await buildCustomPlannedBox(wallet, input.tokens)
+    : await buildRandomPlannedBox(wallet, input.categoryId, input.eurAmount, strategy);
+  // A hand-built box names its own category, so the plan records that one.
+  const categoryId = box.categoryId;
+  const eurAmount = box.eurAmount;
 
   const legs: PlanLeg[] = [];
   const mintSecrets: number[][] = [];
 
-  if (basket.provider === "jupiter") {
-    for (const token of basket.tokens) {
+  if (box.provider === "jupiter") {
+    for (const token of box.tokens) {
       if (!token.jupiterQuote) throw new Error(`missing quote for ${token.symbol}`);
       const swap = await getSwapInstructions(token.jupiterQuote, wallet);
       legs.push({ instructions: swapInstructionList(swap).map(toWire) });
     }
   } else {
-    for (const token of basket.tokens) {
+    for (const token of box.tokens) {
       if (!token.demoMintSecret) throw new Error(`demo mint missing for ${token.symbol}`);
       const mint = await import("../keys").then(({ signerFromSecret }) =>
         signerFromSecret(Uint8Array.from(token.demoMintSecret!)),
@@ -132,35 +135,39 @@ export async function buildBoxPlan(input: {
     }
   }
 
+  const seed = randomBytes(32);
+
   putPlan({
     nftMint,
     name,
     wallet,
     categoryId,
     durationSecs,
-    amounts: basket.tokens.map((token) => token.amount),
-    mints: basket.tokens.map((token) => address(token.mint)),
-    basket,
-    strategy: basket.strategy,
+    amounts: box.tokens.map((token) => token.amount),
+    mints: box.tokens.map((token) => address(token.mint)),
+    box,
+    strategy: box.strategy,
+    seed: seed.toString("hex"),
     expiresAt: Date.now() + 10 * 60 * 1000,
   });
 
   return {
     nftMint,
-    provider: basket.provider,
-    basket: await toPublicBasket(basket),
-    tokens: basket.tokens.map((token) => ({
+    provider: box.provider,
+    box: await toPublicPlannedBox(box),
+    tokens: box.tokens.map((token) => ({
       mint: token.mint,
       amount: token.amount.toString(),
       decimals: token.decimals,
     })),
     legs,
-    expiresAt: basket.expiresAt,
+    seed: seed.toString("hex"),
+    expiresAt: box.expiresAt,
   };
 }
 
 async function demoLegInstructions(
-  token: Basket["tokens"][number],
+  token: PlannedBox["tokens"][number],
   mint: KeyPairSigner,
   wallet: Address,
 ): Promise<Instruction[]> {
@@ -243,8 +250,10 @@ export async function finalizeBoxPlan(plan: BoxPlan): Promise<string> {
     nftAta,
     categoryId: plan.categoryId,
     durationSecs: BigInt(plan.durationSecs),
-    valueUsdCents: plan.basket.valueUsdCents,
+    valueUsdCents: plan.box.valueUsdCents,
+    seed: Buffer.from(plan.seed, "hex"),
     amounts: plan.amounts,
+    weights: plan.box.tokens.map((token) => token.weightBps),
     tokens,
   });
 

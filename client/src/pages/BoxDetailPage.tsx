@@ -18,7 +18,7 @@ import { Card, CardBody, CardFooter, CardHeader } from "../components/ui/Card";
 import { LoadingBlock } from "../components/ui/Spinner";
 import { SealedBoxVisual } from "../components/box/SealedBoxVisual";
 import { TokenAllocationList } from "../components/box/TokenAllocationList";
-import { OverlaidVestingChart } from "../components/box/OverlaidVestingChart";
+import { TokenUnlockCharts } from "../components/box/TokenUnlockCharts";
 import { BidForm } from "../components/marketplace/BidForm";
 import { BidHistoryList } from "../components/marketplace/BidHistoryList";
 import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
@@ -30,6 +30,7 @@ import {
   shortenAddress,
 } from "../lib/format";
 import { boxValueEur } from "../lib/boxValue";
+import { hexToBytes } from "../lib/hex";
 import { useEurPerUsd } from "../lib/fx";
 import { useSolPrice } from "../hooks/useSolPrice";
 
@@ -148,17 +149,17 @@ export function BoxDetailPage() {
                 <CardHeader
                   title="Token allocation"
                   subtitle={`${box.tokens.length} tokens escrowed in the vault`}
-                  action={<Badge tone="unsealed">linear unlock</Badge>}
+                  action={<Badge tone="unsealed">twisted unlock</Badge>}
                 />
                 <CardBody>
-                  <TokenAllocationList tokens={box.tokens} />
+                  <TokenAllocationList tokens={box.tokens} fundedEur={Number(box.valueUsdCents) / 100} />
                 </CardBody>
               </Card>
 
               <Card>
                 <CardHeader
                   title="Unlock schedule"
-                  subtitle="Euro released per token over the window"
+                  subtitle="One curve per token, in token units"
                   action={
                     <span className="mono small muted">
                       {Math.round(box.unlockProgress * 100)}% elapsed
@@ -166,10 +167,12 @@ export function BoxDetailPage() {
                   }
                 />
                 <CardBody>
-                  <OverlaidVestingChart
+                  <TokenUnlockCharts
                     tokens={box.tokens ?? []}
-                    boxEur={Number(box.valueUsdCents) / 100}
+                    seed={hexToBytes(box.seed)}
+                    durationSecs={box.durationSecs}
                     progress={box.unlockProgress}
+                    fundedEur={Number(box.valueUsdCents) / 100}
                   />
                 </CardBody>
               </Card>
@@ -184,7 +187,7 @@ export function BoxDetailPage() {
               subtitle="Harvest releases everything vested since your last claim."
               action={
                 <Badge tone="unsealed" dot>
-                  linear unlock
+                  twisted unlock
                 </Badge>
               }
             />

@@ -5,8 +5,11 @@
  * Solana-ecosystem dataset instead of failing the request. Fallback responses
  * are marked with `source: "fallback"` so the UI can say so.
  */
+import { address } from "@solana/kit";
+import { TOKEN_2022_PROGRAM_ADDRESS, TOKEN_PROGRAM_ADDRESS } from "../../../shared/src/index";
 import { config } from "../config";
-import { getJupiterTokenIndex } from "./jupiterTokens";
+import { rpc } from "../solana";
+import { getJupiterMintIndex, getJupiterTokenIndex } from "./jupiterTokens";
 import {
   getCachedCategory,
   getCategoryListSnapshot,
@@ -36,6 +39,12 @@ export interface CoinDto {
   priceChange24h: number | null;
   /** 24h traded volume, used by the liquidity selection strategy. */
   volume24h?: number | null;
+  /**
+   * Share of CoinGecko's community vote that expects the price to go up
+   * (0–100), when anyone has voted. Only /coins/{id} returns it, so it is
+   * filled lazily — never by the category list.
+   */
+  sentimentUp?: number | null;
   mint: string;
 }
 
@@ -301,6 +310,53 @@ async function getSolanaMintMap(): Promise<Map<string, string>> {
   }
 }
 
+/** Program ids an SPL mint can be owned by; Token-2022 addresses are mints too. */
+const MINT_PROGRAMS = new Set<string>([TOKEN_PROGRAM_ADDRESS, TOKEN_2022_PROGRAM_ADDRESS]);
+/** RPC caps a single `getMultipleAccounts` call; 100 is the documented ceiling. */
+const MAX_ACCOUNTS_PER_REQUEST = 100;
+
+/**
+ * Which of these addresses actually exist on the configured validator.
+ *
+ * CoinGecko's catalogue is not a liveness check — it keeps contracts of closed
+ * mints — so a platform address is confirmed against the chain before the coin
+ * is offered. One batched read answers for a whole category. A definite "no
+ * such account" (or an account owned by something other than a token program)
+ * drops the coin; a transport failure keeps it, because an unreachable RPC must
+ * not empty every category.
+ */
+async function liveMints(mints: string[]): Promise<Set<string>> {
+  const keep = new Set<string>();
+  // One malformed catalogue value must not fail the batch and let the whole
+  // chunk through, so addresses are validated before the call.
+  const valid = mints.filter((mint) => {
+    try {
+      address(mint);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  for (let offset = 0; offset < valid.length; offset += MAX_ACCOUNTS_PER_REQUEST) {
+    const chunk = valid.slice(offset, offset + MAX_ACCOUNTS_PER_REQUEST);
+    try {
+      const { value } = await rpc
+        .getMultipleAccounts(chunk.map((mint) => address(mint)), { encoding: "base64" })
+        .send();
+      chunk.forEach((mint, index) => {
+        const account = value[index];
+        if (!account) return;
+        if (!MINT_PROGRAMS.has(account.owner)) return;
+        keep.add(mint);
+      });
+    } catch {
+      for (const mint of chunk) keep.add(mint);
+    }
+  }
+  return keep;
+}
+
 export async function getCoinsInCategory(categoryId: string): Promise<{
   coins: CoinDto[];
   source: "coingecko" | "fallback";
@@ -330,19 +386,30 @@ export async function getCoinsInCategory(categoryId: string): Promise<{
       page: "1",
       sparkline: "false",
     });
-    const [mints, jupiter] = await Promise.all([getSolanaMintMap(), getJupiterTokenIndex()]);
+    const [mints, jupiter] = await Promise.all([getSolanaMintMap(), getJupiterMintIndex()]);
 
-    const coins = raw
-      .map<CoinDto | null>((coin) => {
-        const symbol = coin.symbol.toUpperCase();
-        const mint =
-          (mints.size > 0 ? mints.get(coin.id) : undefined) ??
-          jupiter.get(symbol)?.mint;
-        if (!mint || mint.length < 32) return null;
-        const jup = jupiter.get(symbol);
+    // Contract-only resolution: a coin survives when CoinGecko itself maps it
+    // onto a Solana platform address. No ticker matching — a same-symbol token
+    // on another chain would bind the wrong mint while keeping this coin's name
+    // and price.
+    const resolved = raw
+      .map((coin) => {
+        const mint = mints.get(coin.id);
+        return mint && mint.length >= 32 ? { coin, mint } : null;
+      })
+      .filter((entry): entry is { coin: (typeof raw)[number]; mint: string } => entry !== null);
+
+    // ...and that address has to be a live token account on this validator.
+    const live = await liveMints(resolved.map((entry) => entry.mint));
+
+    const coins = resolved
+      .filter((entry) => live.has(entry.mint))
+      .map<CoinDto>(({ coin, mint }) => {
+        // Jupiter is enrichment only: same mint, never a symbol lookup.
+        const jup = jupiter.get(mint);
         return {
           id: coin.id,
-          symbol,
+          symbol: coin.symbol.toUpperCase(),
           name: coin.name,
           image: coin.image ?? jup?.icon ?? null,
           priceUsd: coin.current_price ?? jup?.priceUsd ?? null,
@@ -351,8 +418,7 @@ export async function getCoinsInCategory(categoryId: string): Promise<{
           volume24h: coin.total_volume ?? null,
           mint,
         };
-      })
-      .filter((coin): coin is CoinDto => coin !== null);
+      });
 
     if (coins.length < 3) throw new Error(`category ${categoryId} only had ${coins.length} SPL tokens`);
     putCachedCategory(categoryId, coins);
@@ -391,6 +457,71 @@ export async function getCoinsInCategory(categoryId: string): Promise<{
     const coins = FALLBACK_TOKENS.filter((token) => token.symbol !== "SOL");
     return cacheSet(`category:${categoryId}`, { coins, source: "fallback" as const }, 60_000);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Community sentiment
+// ---------------------------------------------------------------------------
+
+/** How many /coins/{id} lookups run at once; a burst trips the rate limit. */
+const SENTIMENT_CONCURRENCY = 4;
+
+/**
+ * "Votes up" percent for a set of CoinGecko coin ids.
+ *
+ * `/coins/markets` and `/coins/categories` do not carry the sentiment fields —
+ * only `/coins/{id}` does — so this costs one request per coin. Callers pass a
+ * short list (the visible rows, or the head of a category), the answer is
+ * cached for `coingeckoCacheMs`, and ids past `sentimentMaxCoins` are reported
+ * as null rather than fetched.
+ *
+ * A null means "no vote recorded, or not looked up" — never an invented score.
+ */
+export async function getCommunitySentiment(
+  ids: string[],
+): Promise<Map<string, number | null>> {
+  const result = new Map<string, number | null>();
+  const missing: string[] = [];
+
+  for (const id of new Set(ids.filter((value) => Boolean(value)))) {
+    const cached = cacheGet<number | null>(`sentiment:${id}`);
+    if (cached !== undefined) result.set(id, cached);
+    else missing.push(id);
+  }
+
+  const wanted = missing.slice(0, config.sentimentMaxCoins);
+
+  for (let index = 0; index < wanted.length; index += SENTIMENT_CONCURRENCY) {
+    await Promise.all(
+      wanted.slice(index, index + SENTIMENT_CONCURRENCY).map(async (id) => {
+        try {
+          const detail = await getJson<{ sentiment_votes_up_percentage?: number | null }>(
+            `/coins/${encodeURIComponent(id)}`,
+            {
+              localization: "false",
+              tickers: "false",
+              market_data: "false",
+              community_data: "false",
+              developer_data: "false",
+              sparkline: "false",
+            },
+          );
+          const raw = detail.sentiment_votes_up_percentage;
+          const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+          cacheSet(`sentiment:${id}`, value, config.coingeckoCacheMs);
+          result.set(id, value);
+        } catch {
+          // Unknown id, rate limit or offline: no vote rather than a guess.
+          cacheSet(`sentiment:${id}`, null, 60_000);
+          result.set(id, null);
+        }
+      }),
+    );
+  }
+
+  for (const id of missing.slice(config.sentimentMaxCoins)) result.set(id, null);
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------

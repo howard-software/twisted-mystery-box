@@ -88,6 +88,11 @@ class Reader {
     return this.data.length - this.offset;
   }
 
+  /** Skips a fixed-size field (e.g. the box seed) without decoding it. */
+  skip(length: number): void {
+    this.offset += length;
+  }
+
   u8(): number {
     const value = this.view.getUint8(this.offset);
     this.offset += 1;
@@ -140,13 +145,15 @@ function describeTwistedBox(data: Uint8Array): { label: string; detail?: string 
         const categoryId = reader.string();
         const durationSecs = reader.i64();
         const valueCents = reader.u64();
+        // 32-byte vesting seed sits between the value and the amounts.
+        reader.skip(32);
         const amounts: bigint[] = [];
         const count = reader.u32();
         for (let i = 0; i < count && reader.remaining >= 8; i += 1) amounts.push(reader.u64());
         const days = Number(durationSecs) / 86_400;
         return {
           label: match.label,
-          // `value_usd_cents` is named for dollars but the basket builder fills
+          // `value_usd_cents` is named for dollars but the box builder fills
           // it with the euro amount the buyer typed.
           detail: `${amounts.length} tokens · €${(Number(valueCents) / 100).toFixed(
             2,

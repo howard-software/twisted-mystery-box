@@ -123,7 +123,7 @@ async function main() {
     nftMint: string;
     boxAddress: string;
     provider: string;
-    basket: { tokens: Array<{ symbol: string; mint: string; amount: string }> };
+    box: { tokens: Array<{ symbol: string; mint: string; amount: string }> };
   }>(
     "/api/boxes/prepare",
     {
@@ -136,8 +136,8 @@ async function main() {
     },
     session.token,
   );
-  const symbols = prepared.basket.tokens.map((token) => token.symbol).join(" · ");
-  check("basket rolled", prepared.basket.tokens.length >= 3, `${prepared.basket.tokens.length} tokens: ${symbols}`);
+  const symbols = prepared.box.tokens.map((token) => token.symbol).join(" · ");
+  check("box rolled", prepared.box.tokens.length >= 3, `${prepared.box.tokens.length} tokens: ${symbols}`);
 
   // 4 — user signs each prepared wire transaction in order and sends it
   let createSig = "";
@@ -194,9 +194,9 @@ async function main() {
       ownerAta: await findAssociatedTokenAddress(wallet.signer.address as Address, token.mint as Address),
     });
   }
-  // An immediate harvest must release (almost) nothing: either the program
-  // rejects it with NothingToClaim, or the rounding of a huge supply yields a
-  // dust-sized amount.
+  // An immediate harvest releases little: the curves start at zero, but a steep
+  // first segment can put a few percent of a token in the vault-owner's hands
+  // within the first minute, so this is a bound rather than an equality.
   const supply = (unsealed.tokens ?? []).reduce((sum, token) => sum + Number(token.totalAmount), 0);
   let earlyClaimed = 0;
   try {
@@ -209,8 +209,8 @@ async function main() {
     earlyClaimed = 0;
   }
   check(
-    "nothing meaningful vests at mint",
-    earlyClaimed / Math.max(supply, 1) < 0.001,
+    "little vests in the first seconds",
+    earlyClaimed / Math.max(supply, 1) < 0.05,
     `${((earlyClaimed / Math.max(supply, 1)) * 100).toFixed(4)}% of supply`,
   );
 

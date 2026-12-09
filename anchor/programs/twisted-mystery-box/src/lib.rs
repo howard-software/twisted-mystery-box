@@ -36,9 +36,9 @@ pub mod twisted_mystery_box {
 
     /// Co-signed by the user (payer) and the backend authority.
     ///
-    /// The caller is expected to have already produced the token basket (e.g.
+    /// The caller is expected to have already produced the token box (e.g.
     /// via the Jupiter swap in the same transaction), so this instruction only
-    /// mints the Mystery Box NFT and escrows the basket into vault ATAs owned
+    /// mints the Mystery Box NFT and escrows the box into vault ATAs owned
     /// by the `BoxState` PDA.
     ///
     /// Remaining accounts: `[mint, user_ata, vault_ata]` triples, one per entry
@@ -48,7 +48,9 @@ pub mod twisted_mystery_box {
         category_id: String,
         duration_secs: i64,
         value_usd_cents: u64,
+        seed: [u8; 32],
         amounts: Vec<u64>,
+        weights: Vec<u16>,
     ) -> Result<()> {
         require!(
             ctx.accounts.config.backend_authority == ctx.accounts.backend_authority.key(),
@@ -66,6 +68,11 @@ pub mod twisted_mystery_box {
             amounts.len() >= MIN_BOX_TOKENS && amounts.len() <= MAX_BOX_TOKENS,
             TmbError::InvalidTokenCount
         );
+        // Weights are decoration, but a box must still describe itself honestly:
+        // one weight per token, none empty, summing to the whole.
+        require!(weights.len() == amounts.len(), TmbError::InvalidTokenCount);
+        let weight_total: u32 = weights.iter().map(|weight| *weight as u32).sum();
+        require!(weight_total == 10_000, TmbError::InvalidTokenCount);
         require!(
             ctx.remaining_accounts.len() == amounts.len() * 3,
             TmbError::InvalidRemainingAccounts
@@ -143,7 +150,7 @@ pub mod twisted_mystery_box {
         )?;
 
         // ---------------------------------------------------------------
-        // 2. Escrow the basket into vault ATAs owned by the BoxState PDA.
+        // 2. Escrow the box into vault ATAs owned by the BoxState PDA.
         // ---------------------------------------------------------------
         let mut box_tokens: Vec<BoxToken> = Vec::with_capacity(amounts.len());
         for (i, chunk) in ctx.remaining_accounts.chunks(3).enumerate() {
@@ -184,6 +191,7 @@ pub mod twisted_mystery_box {
                 mint: mint.key(),
                 total_amount: amount,
                 claimed_amount: 0,
+                weight_bps: weights[i],
             });
         }
 
@@ -196,8 +204,10 @@ pub mod twisted_mystery_box {
         box_state.category_id = category_id.clone();
         box_state.duration_secs = duration_secs;
         box_state.value_usd_cents = value_usd_cents;
-        // No seal step: the unlock clock starts the moment the box exists.
+        // No seal step: the unlock clock starts the moment the box exists, and
+        // the seed fixes every token's schedule before anyone can see it.
         box_state.start_ts = Clock::get()?.unix_timestamp;
+        box_state.seed = seed;
         box_state.tokens = box_tokens;
         box_state.bump = box_bump;
 
@@ -248,7 +258,13 @@ pub mod twisted_mystery_box {
             require!(vault.owner == box_key, TmbError::InvalidVault);
             require!(owner_ata.owner == owner_key, TmbError::UnauthorizedOwner);
 
-            let vested = curves::vested_amount(token.total_amount, elapsed, duration);
+            let vested = curves::vested_amount(
+                token.total_amount,
+                elapsed,
+                duration,
+                &box_state.seed,
+                i as u8,
+            );
             let delta = vested.saturating_sub(token.claimed_amount);
             if delta == 0 {
                 continue;

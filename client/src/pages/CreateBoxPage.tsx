@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { generateKeyPairSigner, type Address, type KeyPairSigner } from "@solana/kit";
 import { rpc } from "../lib/solana";
-import { api, type BasketStrategy, type BoxPlanResponse, type Category } from "../lib/api";
+import { api, ApiError, type BoxStrategy, type BoxPlanResponse, type Category } from "../lib/api";
 import { useAppConfig } from "../lib/appConfig";
 import { useSiwsAuth } from "../hooks/useSiwsAuth";
 import { useSignAndSendTx } from "../hooks/useSignAndSendTx";
@@ -27,7 +27,7 @@ import { formatAmount, formatEur, formatSol } from "../lib/format";
 import { addMintSignature, buildCreateBoxTransactions, preflight } from "../lib/boxBuilder";
 import { setSigningContext } from "../lib/signRequests";
 
-const STRATEGIES: Array<{ id: BasketStrategy; label: string; hint: string }> = [
+const STRATEGIES: Array<{ id: BoxStrategy; label: string; hint: string }> = [
   {
     id: "random",
     label: "Random",
@@ -43,7 +43,16 @@ const STRATEGIES: Array<{ id: BasketStrategy; label: string; hint: string }> = [
     label: "Market cap",
     hint: "The category's largest tokens, weighted by √market cap with a 40% ceiling per name.",
   },
+  {
+    id: "sentiment",
+    label: "Sentiment",
+    hint:
+      "CoinGecko community votes: tokens above 50% up are likelier and heavier, 40% ceiling per name. Needs live data.",
+  },
 ];
+
+/** Below this many voted tokens the sentiment roll is not worth offering. */
+const MIN_SENTIMENT_TOKENS = 5;
 
 const DURATIONS = [
   { label: "7 days", seconds: 604800 },
@@ -51,6 +60,19 @@ const DURATIONS = [
   { label: "3 months", seconds: 7776000 },
   { label: "6 months", seconds: 15552000 },
 ];
+
+/**
+ * A session the server no longer honours (API restarted with a new per-boot
+ * secret, or the JWT expired) turns every authed call into a 401. The raw
+ * server text reads like you were never signed in, which is confusing; say what
+ * actually happened and what fixes it.
+ */
+function describeFailure(caught: unknown, fallback: string): string {
+  if (caught instanceof ApiError && caught.status === 401) {
+    return "Your session expired — sign in below, then try again.";
+  }
+  return caught instanceof Error ? caught.message : fallback;
+}
 
 export function CreateBoxPage() {
   const navigate = useNavigate();
@@ -68,7 +90,13 @@ export function CreateBoxPage() {
   const [boxName, setBoxName] = useState("");
   const [duration, setDuration] = useState(DURATIONS[0]!.seconds);
   const [prepared, setPrepared] = useState<BoxPlanResponse | null>(null);
-  const [strategy, setStrategy] = useState<BasketStrategy>("random");
+  const [strategy, setStrategy] = useState<BoxStrategy>("random");
+  /**
+   * How many tokens in the open category have a CoinGecko community vote. The
+   * sentiment roll needs at least five to be worth offering, so the option is
+   * hidden below that — `null` means "not known yet".
+   */
+  const [sentimentVotes, setSentimentVotes] = useState<number | null>(null);
   const mintRef = useRef<KeyPairSigner | null>(null);
   const [solPrice, setSolPrice] = useState<{ eur: number; usd: number } | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -96,6 +124,42 @@ export function CreateBoxPage() {
       cancelled = true;
     };
   }, []);
+
+  // Count the category's voted tokens whenever a category is opened. The server
+  // looks up votes for the head of the list (SENTIMENT_MAX_COINS), which is what
+  // the roll itself uses, so this is the same pool the strategy would draw from.
+  useEffect(() => {
+    if (!active || customOpen) {
+      setSentimentVotes(null);
+      return;
+    }
+    let cancelled = false;
+    setSentimentVotes(null);
+    api
+      .categoryTokens(active.id, 200)
+      .then((response) => {
+        if (cancelled) return;
+        setSentimentVotes(response.tokens.filter((token) => token.sentimentUp !== null).length);
+      })
+      .catch(() => {
+        if (!cancelled) setSentimentVotes(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active?.id, customOpen]);
+
+  const sentimentAvailable = (sentimentVotes ?? 0) >= MIN_SENTIMENT_TOKENS;
+  const strategies = useMemo(
+    () => STRATEGIES.filter((option) => option.id !== "sentiment" || sentimentAvailable),
+    [sentimentAvailable],
+  );
+
+  // The choice disappears with the category; fall back rather than send a
+  // strategy the modal is not offering.
+  useEffect(() => {
+    if (strategy === "sentiment" && !sentimentAvailable) setStrategy("random");
+  }, [strategy, sentimentAvailable]);
 
   // Order by 24h market-cap change: the best-performing category first.
   const ordered = useMemo(
@@ -184,18 +248,18 @@ export function CreateBoxPage() {
         session.token,
       );
       setPrepared(response);
-      if (response.basket.source === "fallback") {
-        push("Market data is rate limited — this basket uses the offline token set", "error");
+      if (response.box.source === "fallback") {
+        push("Market data is rate limited — this box uses the offline token set", "error");
       } else {
         push(
-          `${customOpen ? "Route priced" : "Basket rolled"}: ${response.basket.tokens
+          `${customOpen ? "Route priced" : "Box rolled"}: ${response.box.tokens
             .map((token) => token.symbol)
             .join(" · ")}`,
           "success",
         );
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "could not prepare the box");
+      setError(describeFailure(caught, "could not prepare the box"));
     } finally {
       setPreparing(false);
     }
@@ -208,7 +272,7 @@ export function CreateBoxPage() {
       return;
     }
     if (!session) {
-      setError("Sign in first — the button above the basket does that.");
+      setError("Sign in first — the button above the box does that.");
       return;
     }
     if (!config) {
@@ -220,7 +284,7 @@ export function CreateBoxPage() {
       return;
     }
     if (!prepared) {
-      setError("Roll a basket first.");
+      setError("Roll a box first.");
       return;
     }
     if (boxName.trim().length === 0) {
@@ -229,7 +293,7 @@ export function CreateBoxPage() {
     }
     const nftMint = mintRef.current;
     if (!nftMint) {
-      setError("Roll a basket first.");
+      setError("Roll a box first.");
       return;
     }
     setError(null);
@@ -262,7 +326,7 @@ export function CreateBoxPage() {
       for (const [index, setup] of transactions.setup.entries()) {
         await preflight(setup, `Setup ${index + 1}/${transactions.setup.length}`);
         setSigningContext(
-          `Setup transaction ${index + 1} of ${total} · ${prepared.basket.provider} route`,
+          `Setup transaction ${index + 1} of ${total} · ${prepared.box.provider} route`,
         );
         await sendWire(setup);
       }
@@ -279,7 +343,7 @@ export function CreateBoxPage() {
       push("Box minted — off to the marketplace", "success");
       navigate(`/box/${prepared.nftMint}`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "transaction failed");
+      setError(describeFailure(caught, "transaction failed"));
     } finally {
       setSigningContext(null);
       setPreparing(false);
@@ -347,7 +411,7 @@ export function CreateBoxPage() {
               loading={preparing}
               disabled={
                 busy ||
-                (customOpen ? false : prepared ? (prepared.basket.rerollsLeft ?? 0) === 0 : false)
+                (customOpen ? false : prepared ? (prepared.box.rerollsLeft ?? 0) === 0 : false)
               }
             >
               {customOpen
@@ -355,10 +419,10 @@ export function CreateBoxPage() {
                   ? "Re-price route"
                   : "Price the route"
                 : prepared
-                  ? (prepared.basket.rerollsLeft ?? 0) > 0
-                    ? `Re-roll (${prepared.basket.rerollsLeft} left)`
-                    : "Basket locked"
-                  : "Roll the basket"}
+                  ? (prepared.box.rerollsLeft ?? 0) > 0
+                    ? `Re-roll (${prepared.box.rerollsLeft} left)`
+                    : "Box locked"
+                  : "Roll the box"}
             </Button>
             <Button
               onClick={() => void sign()}
@@ -433,7 +497,7 @@ export function CreateBoxPage() {
             <div className="field">
               <span className="field__label">
                 <span>Vesting window</span>
-                <span className="field__hint">linear unlock, same for every token</span>
+                <span className="field__hint">twisted unlock, different for every token</span>
               </span>
               <div className="segmented" role="group" aria-label="Vesting duration">
                 {DURATIONS.map((option) => (
@@ -458,8 +522,8 @@ export function CreateBoxPage() {
                 <span>Selection</span>
                 <span className="field__hint">how the tokens are picked</span>
               </span>
-              <div className="segmented" role="group" aria-label="Basket selection">
-                {STRATEGIES.map((option) => (
+              <div className="segmented" role="group" aria-label="Box selection">
+                {strategies.map((option) => (
                   <button
                     key={option.id}
                     type="button"
@@ -476,7 +540,7 @@ export function CreateBoxPage() {
                 ))}
               </div>
               <p className="tiny dim" style={{ marginTop: 8 }}>
-                {STRATEGIES.find((option) => option.id === strategy)?.hint}
+                {strategies.find((option) => option.id === strategy)?.hint}
               </p>
             </div>
             )}
@@ -485,7 +549,7 @@ export function CreateBoxPage() {
               <dt>Estimated spend</dt>
               <dd>{estimatedSol !== null ? formatSol(BigInt(Math.round(estimatedSol * 1e9))) : "—"}</dd>
               <dt>{customOpen ? "Tokens" : "Rolled tokens"}</dt>
-              <dd>{prepared ? prepared.basket.tokens.length : "3–4"}</dd>
+              <dd>{prepared ? prepared.box.tokens.length : "3–4"}</dd>
               <dt>Swap route</dt>
               <dd>{prepared ? prepared.provider : config?.swapProvider ?? "auto"}</dd>
             </dl>
@@ -494,12 +558,12 @@ export function CreateBoxPage() {
               <div className="stack" style={{ gap: 10 }}>
                 <div className="row row--between">
                   <span className="stat__label">inside this box</span>
-                  <Badge tone={prepared.basket.source === "fallback" ? "warn" : "new"}>
-                    {formatEur(Number(prepared.basket.valueUsdCents) / 100)}
+                  <Badge tone={prepared.box.source === "fallback" ? "warn" : "new"}>
+                    {formatEur(Number(prepared.box.valueUsdCents) / 100)}
                   </Badge>
                 </div>
                 <div className="token-list">
-                  {prepared.basket.tokens.map((token) => (
+                  {prepared.box.tokens.map((token) => (
                     <div className="token-row token-row--clickable" key={token.mint}>
                       <TokenInfoPopover
                         mint={token.mint}
@@ -522,7 +586,7 @@ export function CreateBoxPage() {
                       </TokenInfoPopover>
                       <div className="token-row__amount">
                         {formatEur(
-                          (Number(token.inputLamports) / 1e9) * prepared.basket.solPriceEur,
+                          (Number(token.inputLamports) / 1e9) * prepared.box.solPriceEur,
                         )}
                       </div>
                     </div>
@@ -531,9 +595,9 @@ export function CreateBoxPage() {
               </div>
             ) : null}
 
-            {prepared && !customOpen && (prepared.basket.rerollsLeft ?? 0) === 0 ? (
+            {prepared && !customOpen && (prepared.box.rerollsLeft ?? 0) === 0 ? (
               <p className="tiny dim">
-                Baskets are cached for five minutes so the roll cannot be farmed — change the
+                Boxes are cached for five minutes so the roll cannot be farmed — change the
                 amount or wait for the window to reopen.
               </p>
             ) : null}

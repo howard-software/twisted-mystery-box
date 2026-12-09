@@ -40,6 +40,21 @@ export function formatEurFromUsd(
   return formatEur(value * eurPerUsd, options);
 }
 
+/**
+ * A per-token price. Two decimals above €1; below that, significant digits so a
+ * €0.0000042 token does not read as €0.00.
+ */
+export function formatEurPrice(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (value === 0 || Math.abs(value) >= 1) return formatEur(value);
+  return new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "EUR",
+    maximumSignificantDigits: 4,
+    minimumSignificantDigits: 2,
+  }).format(value);
+}
+
 export function formatSol(lamports: bigint | number | string, digits = 4): string {
   const value = Number(lamports) / 1e9;
   if (!Number.isFinite(value)) return "—";
@@ -52,6 +67,30 @@ export function formatAmount(raw: bigint | string, decimals: number, maxDigits =
   if (value === 0) return "0";
   if (value < 0.0001) return "<0.0001";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: maxDigits }).format(value);
+}
+
+/**
+ * Whole-unit token counts (already divided by decimals). `compact` is for chart
+ * axes, where 334K reads better than 333,500.00; tooltips keep the digits.
+ */
+export function formatUnits(
+  value: number | null | undefined,
+  options: { compact?: boolean } = {},
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (options.compact) {
+    const abs = Math.abs(value);
+    return new Intl.NumberFormat("en-GB", {
+      // Compact only helps above 1 000; below that the digits are the signal.
+      notation: abs >= 1000 ? "compact" : "standard",
+      maximumFractionDigits: abs >= 1 ? 1 : 6,
+    }).format(value);
+  }
+  if (value === 0) return "0";
+  if (value < 0.0001) return "<0.0001";
+  return new Intl.NumberFormat("en-GB", {
+    maximumFractionDigits: Math.abs(value) >= 1 ? 2 : 6,
+  }).format(value);
 }
 
 export function shortenAddress(address: string, take = 4): string {
@@ -110,7 +149,7 @@ export function categoryLabel(id: string): string {
 export function describeCategory(id: string, name?: string): string {
   const table: Array<[RegExp, string]> = [
     [/meme/, "Community-driven tokens with the loudest 24h swings."],
-    [/stable/, "Dollar-pegged assets — the lowest-variance basket you can roll."],
+    [/stable/, "Dollar-pegged assets — the lowest-variance box you can roll."],
     [/liquid-staking|staking/, "Staked SOL derivatives that accrue validator yield."],
     [/artificial-intelligence|ai-|-ai|machine/, "Compute, data and agent tokens riding the AI cycle."],
     [/gaming|metaverse|play-to-earn/, "Play-to-earn economies and gaming infrastructure."],

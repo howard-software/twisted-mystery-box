@@ -1,12 +1,12 @@
 /**
- * Randomised basket construction.
+ * Randomised box construction.
  *
- * A basket is the outcome of "give me €X of <CoinGecko category>": 3–4 liquid
+ * A box is the outcome of "give me €X of <CoinGecko category>": 3–4 liquid
  * SPL tokens with weights summing to 100 %, each backed by a Jupiter quote so
  * the swap the user signs is the one we priced.
  *
  * The 5 minute cache is the anti-reroll mechanism: asking twice for the same
- * (wallet, category, amount) returns the basket you were already quoted.
+ * (wallet, category, amount) returns the box you were already quoted.
  */
 import { address, type KeyPairSigner } from "@solana/kit";
 import { fetchMint } from "@solana-program/token";
@@ -17,6 +17,7 @@ import { TOKEN_PROGRAM_ADDRESS } from "../../../shared/src/index";
 import {
   FALLBACK_TOKENS,
   getCoinsInCategory,
+  getCommunitySentiment,
   getSolPrices,
   getTokenMeta,
   rememberTokenMeta,
@@ -26,16 +27,16 @@ import { getQuote, type JupiterQuote } from "./jupiter";
 import {
   pickWithStrategy,
   weightsForStrategy,
-  type BasketStrategy,
+  type BoxStrategy,
 } from "./strategies";
 
-export interface BasketToken {
+export interface PlannedBoxToken {
   mint: string;
   symbol: string;
   name: string;
   image: string | null;
   decimals: number;
-  /** Share of the basket, in basis points (sums to 10 000). */
+  /** Share of the box, in basis points (sums to 10 000). */
   weightBps: number;
   /** SOL routed into this leg. */
   inputLamports: bigint;
@@ -48,7 +49,7 @@ export interface BasketToken {
   jupiterQuote?: JupiterQuote;
 }
 
-export interface Basket {
+export interface PlannedBox {
   id: string;
   wallet: string;
   categoryId: string;
@@ -60,29 +61,29 @@ export interface Basket {
   provider: "jupiter" | "mock";
   source: "coingecko" | "fallback";
   /** How the tokens and weights were chosen. */
-  strategy: BasketStrategy;
-  tokens: BasketToken[];
+  strategy: BoxStrategy;
+  tokens: PlannedBoxToken[];
   createdAt: number;
   expiresAt: number;
-  /** How many baskets this key has produced inside the current window. */
+  /** How many boxes this key has produced inside the current window. */
   rolls: number;
 }
 
-const baskets = new Map<string, Basket>();
+const boxes = new Map<string, PlannedBox>();
 const LAMPORTS_PER_SOL = 1_000_000_000n;
 
-export function basketKey(
+export function boxKey(
   wallet: string,
   categoryId: string,
   eurAmount: number,
-  strategy: BasketStrategy = "random",
+  strategy: BoxStrategy = "random",
 ): string {
   return `${wallet}:${categoryId}:${eurAmount}:${strategy}`;
 }
 
 function prune(now = Date.now()): void {
-  for (const [key, basket] of baskets) {
-    if (basket.expiresAt <= now) baskets.delete(key);
+  for (const [key, box] of boxes) {
+    if (box.expiresAt <= now) boxes.delete(key);
   }
 }
 
@@ -194,6 +195,24 @@ interface JupiterLeg {
   amount: bigint;
 }
 
+/**
+ * Candidate pool for the sentiment strategy.
+ *
+ * Sentiment is one request per coin (see `getCommunitySentiment`), so the pool
+ * is the head of the category by market cap — the names CoinGecko's community
+ * actually votes on. Coins without a vote are dropped rather than scored as
+ * neutral, so the strategy never pretends a silent coin is a unanimous one.
+ */
+async function withSentiment(pool: CoinDto[]): Promise<CoinDto[]> {
+  const head = [...pool]
+    .sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0))
+    .slice(0, config.sentimentMaxCoins);
+  const votes = await getCommunitySentiment(head.map((coin) => coin.id));
+  return head
+    .map((coin) => ({ ...coin, sentimentUp: votes.get(coin.id) ?? null }))
+    .filter((coin) => coin.sentimentUp !== null);
+}
+
 async function buildJupiterLegs(coins: CoinDto[], splits: bigint[]): Promise<JupiterLeg[]> {
   const legs: JupiterLeg[] = [];
   for (const [index, coin] of coins.entries()) {
@@ -244,20 +263,20 @@ async function buildMockLegs(
   return legs;
 }
 
-export async function buildRandomBasket(
+export async function buildRandomPlannedBox(
   wallet: string,
   categoryId: string,
   eurAmount: number,
-  strategy: BasketStrategy = "random",
-): Promise<Basket> {
+  strategy: BoxStrategy = "random",
+): Promise<PlannedBox> {
   prune();
-  const key = basketKey(wallet, categoryId, eurAmount, strategy);
-  const cached = baskets.get(key);
+  const key = boxKey(wallet, categoryId, eurAmount, strategy);
+  const cached = boxes.get(key);
   const windowOpen = Boolean(cached && cached.expiresAt > Date.now());
 
   // Re-rolling is allowed, but only a bounded number of times inside the
   // window — otherwise prepare is a free slot machine.
-  if (windowOpen && cached && cached.rolls >= config.basketRerollLimit) return cached;
+  if (windowOpen && cached && cached.rolls >= config.boxRerollLimit) return cached;
   const rolls = (windowOpen && cached ? cached.rolls : 0) + 1;
 
   const { eur: solEur, usd: solUsd } = await getSolPrices();
@@ -266,16 +285,33 @@ export async function buildRandomBasket(
     throw new Error(`€${eurAmount} is below the minimum box value on this network`);
   }
 
-  const tokenCount = config.basketTokenRange[0] + randomInt(2);
+  const tokenCount = config.boxTokenRange[0] + randomInt(2);
   const { pool, source } = await pickCoins(categoryId, tokenCount);
-  const coins = pickWithStrategy(pool, tokenCount, strategy);
-  if (coins.length < 3) throw new Error(`not enough liquid tokens in category ${categoryId}`);
+
+  // Sentiment is a live-data strategy: the offline token set has no votes, and
+  // its ids are synthesised, so a lookup could put another coin's vote here.
+  // Refuse loudly instead of rolling a random box that claims otherwise.
+  if (strategy === "sentiment" && source !== "coingecko") {
+    throw new Error(
+      `community sentiment needs live CoinGecko data — category ${categoryId} is on the offline token set`,
+    );
+  }
+
+  const candidates = strategy === "sentiment" ? await withSentiment(pool) : pool;
+  const coins = pickWithStrategy(candidates, tokenCount, strategy);
+  if (coins.length < 3) {
+    throw new Error(
+      strategy === "sentiment"
+        ? `fewer than three coins in category ${categoryId} have a community vote`
+        : `not enough liquid tokens in category ${categoryId}`,
+    );
+  }
 
   const weights = weightsForStrategy(coins, strategy, randomWeights);
   const splits = splitLamports(totalLamports, weights);
 
   let provider: "jupiter" | "mock" = "jupiter";
-  let tokens: BasketToken[] = [];
+  let tokens: PlannedBoxToken[] = [];
 
   if (config.swapProvider !== "mock") {
     try {
@@ -295,7 +331,7 @@ export async function buildRandomBasket(
     } catch (error) {
       if (config.swapProvider === "jupiter") throw error;
       console.warn(
-        `[basket] Jupiter unavailable, falling back to demo tokens: ${
+        `[box] Jupiter unavailable, falling back to demo tokens: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
@@ -319,7 +355,7 @@ export async function buildRandomBasket(
     }));
   }
 
-  const basket: Basket = {
+  const box: PlannedBox = {
     id: crypto.randomUUID(),
     wallet,
     categoryId,
@@ -333,7 +369,7 @@ export async function buildRandomBasket(
     strategy,
     tokens,
     createdAt: Date.now(),
-    expiresAt: Date.now() + config.basketCacheMs,
+    expiresAt: Date.now() + config.boxCacheMs,
     rolls,
   };
 
@@ -348,8 +384,8 @@ export async function buildRandomBasket(
     });
   }
 
-  baskets.set(key, basket);
-  return basket;
+  boxes.set(key, box);
+  return box;
 }
 
 /** Tokens the user picked by hand, with the euro they want behind each. */
@@ -359,16 +395,16 @@ export interface CustomSelection {
 }
 
 /**
- * A hand-built basket: same pricing, splits and swap plumbing as a themed box,
+ * A hand-built box: same pricing, splits and swap plumbing as a themed box,
  * but the tokens and their shares come from the client instead of a strategy.
  *
  * The on-chain vault moves classic SPL only, so a Token-2022 mint is rejected
  * here rather than failing later inside `create_box`.
  */
-export async function buildCustomBasket(
+export async function buildCustomPlannedBox(
   wallet: string,
   selections: CustomSelection[],
-): Promise<Basket> {
+): Promise<PlannedBox> {
   if (selections.length < 3 || selections.length > 4) {
     throw new Error("a custom box holds 3 or 4 tokens");
   }
@@ -414,7 +450,7 @@ export async function buildCustomBasket(
   const splits = splitLamports(totalLamports, weights);
 
   let provider: "jupiter" | "mock" = "jupiter";
-  let tokens: BasketToken[] = [];
+  let tokens: PlannedBoxToken[] = [];
 
   if (config.swapProvider !== "mock") {
     try {
@@ -434,7 +470,7 @@ export async function buildCustomBasket(
     } catch (error) {
       if (config.swapProvider === "jupiter") throw error;
       console.warn(
-        `[basket] Jupiter unavailable for the custom box, using demo tokens: ${
+        `[box] Jupiter unavailable for the custom box, using demo tokens: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
@@ -458,7 +494,7 @@ export async function buildCustomBasket(
     }));
   }
 
-  const basket: Basket = {
+  const box: PlannedBox = {
     id: crypto.randomUUID(),
     wallet,
     categoryId: "custom",
@@ -472,7 +508,7 @@ export async function buildCustomBasket(
     strategy: "custom",
     tokens,
     createdAt: Date.now(),
-    expiresAt: Date.now() + config.basketCacheMs,
+    expiresAt: Date.now() + config.boxCacheMs,
     rolls: 0,
   };
 
@@ -486,36 +522,36 @@ export async function buildCustomBasket(
     });
   }
 
-  return basket;
+  return box;
 }
 
-export function getBasket(wallet: string, categoryId: string, eurAmount: number): Basket | null {
-  const basket = baskets.get(basketKey(wallet, categoryId, eurAmount));
-  if (!basket) return null;
-  return basket.expiresAt > Date.now() ? basket : null;
+export function getPlannedBox(wallet: string, categoryId: string, eurAmount: number): PlannedBox | null {
+  const box = boxes.get(boxKey(wallet, categoryId, eurAmount));
+  if (!box) return null;
+  return box.expiresAt > Date.now() ? box : null;
 }
 
-export function rememberBasket(basket: Basket): void {
-  baskets.set(basketKey(basket.wallet, basket.categoryId, basket.eurAmount), basket);
+export function rememberPlannedBox(box: PlannedBox): void {
+  boxes.set(boxKey(box.wallet, box.categoryId, box.eurAmount), box);
 }
 
-export async function toPublicBasket(basket: Basket) {
-  const meta = await getTokenMeta(basket.tokens.map((token) => token.mint));
+export async function toPublicPlannedBox(box: PlannedBox) {
+  const meta = await getTokenMeta(box.tokens.map((token) => token.mint));
   return {
-    id: basket.id,
-    categoryId: basket.categoryId,
-    eurAmount: basket.eurAmount,
-    provider: basket.provider,
-    source: basket.source,
-    strategy: basket.strategy,
-    solPriceEur: basket.solPriceEur,
-    solPriceUsd: basket.solPriceUsd,
-    totalLamports: basket.totalLamports.toString(),
-    valueUsdCents: basket.valueUsdCents.toString(),
-    expiresAt: basket.expiresAt,
-    rerollsLeft: Math.max(0, config.basketRerollLimit - basket.rolls),
-    rerollLimit: config.basketRerollLimit,
-    tokens: basket.tokens.map((token) => ({
+    id: box.id,
+    categoryId: box.categoryId,
+    eurAmount: box.eurAmount,
+    provider: box.provider,
+    source: box.source,
+    strategy: box.strategy,
+    solPriceEur: box.solPriceEur,
+    solPriceUsd: box.solPriceUsd,
+    totalLamports: box.totalLamports.toString(),
+    valueUsdCents: box.valueUsdCents.toString(),
+    expiresAt: box.expiresAt,
+    rerollsLeft: Math.max(0, config.boxRerollLimit - box.rolls),
+    rerollLimit: config.boxRerollLimit,
+    tokens: box.tokens.map((token) => ({
       mint: token.mint,
       symbol: meta.get(token.mint)?.symbol ?? token.symbol,
       name: meta.get(token.mint)?.name ?? token.name,

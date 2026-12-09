@@ -52,6 +52,13 @@ class Writer {
     return this;
   }
 
+  u16(value: number) {
+    const view = new DataView(new ArrayBuffer(2));
+    view.setUint16(0, value & 0xffff, true);
+    this.bytes.push(...new Uint8Array(view.buffer));
+    return this;
+  }
+
   u32(value: number) {
     const view = new DataView(new ArrayBuffer(4));
     view.setUint32(0, value, true);
@@ -82,6 +89,12 @@ class Writer {
     const encoded = utf8.encode(value);
     this.u32(encoded.length);
     return this.raw(encoded);
+  }
+
+  vecU16(values: number[]) {
+    this.u32(values.length);
+    for (const value of values) this.u16(value);
+    return this;
   }
 
   vecU64(values: bigint[]) {
@@ -119,6 +132,12 @@ class Reader {
     return value;
   }
 
+  u16(): number {
+    const value = this.view.getUint16(this.offset, true);
+    this.offset += 2;
+    return value;
+  }
+
   u64(): bigint {
     const value = this.view.getBigUint64(this.offset, true);
     this.offset += 8;
@@ -144,6 +163,12 @@ class Reader {
   string(): string {
     const length = this.u32();
     const value = utf8Decoder.decode(this.data.subarray(this.offset, this.offset + length));
+    this.offset += length;
+    return value;
+  }
+
+  bytes(length: number): Uint8Array {
+    const value = this.data.slice(this.offset, this.offset + length);
     this.offset += length;
     return value;
   }
@@ -233,6 +258,8 @@ export interface BoxTokenState {
   mint: Address;
   totalAmount: bigint;
   claimedAmount: bigint;
+  /** Share of the box this token was bought with, in basis points. */
+  weightBps: number;
 }
 
 export interface BoxStateAccount {
@@ -243,6 +270,8 @@ export interface BoxStateAccount {
   durationSecs: bigint;
   valueUsdCents: bigint;
   startTs: bigint;
+  /** Seed every token's vesting schedule derives from. */
+  seed: Uint8Array;
   tokens: BoxTokenState[];
   bump: number;
 }
@@ -272,6 +301,7 @@ export function decodeBoxState(address: Address, data: Uint8Array): BoxStateAcco
   const durationSecs = reader.i64();
   const valueUsdCents = reader.u64();
   const startTs = reader.i64();
+  const seed = reader.bytes(32);
   const tokenCount = reader.u32();
   const tokens: BoxTokenState[] = [];
   for (let i = 0; i < tokenCount; i += 1) {
@@ -279,6 +309,7 @@ export function decodeBoxState(address: Address, data: Uint8Array): BoxStateAcco
       mint: reader.address(),
       totalAmount: reader.u64(),
       claimedAmount: reader.u64(),
+      weightBps: reader.u16(),
     });
   }
   const bump = reader.u8();
@@ -290,6 +321,7 @@ export function decodeBoxState(address: Address, data: Uint8Array): BoxStateAcco
     durationSecs,
     valueUsdCents,
     startTs,
+    seed,
     tokens,
     bump,
   };
@@ -367,14 +399,22 @@ export interface CreateBoxArgs {
   categoryId: string;
   durationSecs: bigint;
   valueUsdCents: bigint;
+  /** 32-byte seed the per-token vesting schedules derive from. */
+  seed: Uint8Array;
   /** Amounts in the token's smallest unit, same order as `tokens`. */
   amounts: bigint[];
+  /** Each token's share of the box in basis points; must sum to 10 000. */
+  weights: number[];
   tokens: CreateBoxToken[];
 }
 
 export async function buildCreateBoxInstruction(args: CreateBoxArgs): Promise<Instruction> {
-  const { programId, tokens, amounts } = args;
+  const { programId, tokens, amounts, weights, seed } = args;
   if (tokens.length !== amounts.length) throw new Error("tokens/amounts length mismatch");
+  if (tokens.length !== weights.length) throw new Error("tokens/weights length mismatch");
+  if (seed.length !== 32) throw new Error("seed must be 32 bytes");
+  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
+  if (weightTotal !== 10_000) throw new Error(`weights must sum to 10 000, got ${weightTotal}`);
   if (tokens.length < MIN_BOX_TOKENS || tokens.length > MAX_BOX_TOKENS) {
     throw new Error(`a box holds ${MIN_BOX_TOKENS}-${MAX_BOX_TOKENS} tokens`);
   }
@@ -385,7 +425,9 @@ export async function buildCreateBoxInstruction(args: CreateBoxArgs): Promise<In
     .string(args.categoryId)
     .i64(args.durationSecs)
     .u64(args.valueUsdCents)
+    .raw(seed)
     .vecU64(amounts)
+    .vecU16(weights)
     .build();
 
   const accounts = [

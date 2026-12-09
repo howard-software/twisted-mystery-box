@@ -24,6 +24,9 @@ pub struct BoxToken {
     pub mint: Pubkey,
     pub total_amount: u64,
     pub claimed_amount: u64,
+    /// Share of the box this token was bought with, in basis points (1/10 000).
+    /// Recorded so the artwork and any client can size it without prices.
+    pub weight_bps: u16,
 }
 
 #[account]
@@ -39,8 +42,11 @@ pub struct BoxState {
     /// Value at mint time, so the marketplace can price a box without
     /// revealing their composition.
     pub value_usd_cents: u64,
-    /// Creation timestamp. The linear unlock runs from this instant.
+    /// Creation timestamp. The unlock window runs from this instant.
     pub start_ts: i64,
+    /// Seed the per-token vesting schedules derive from (see `curves`). Rolled
+    /// by the backend when it prices the box, fixed for the box's lifetime.
+    pub seed: [u8; 32],
     #[max_len(MAX_BOX_TOKENS)]
     pub tokens: Vec<BoxToken>,
     pub bump: u8,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mockLegAmount } from "./basket";
+import { mockLegAmount } from "./plannedBox";
 
 /**
  * A €20 box of stablecoins showed 139,933.531 USDC per leg because the demo

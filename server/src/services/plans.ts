@@ -2,13 +2,13 @@
  * Create-box plans.
  *
  * The client assembles the transaction itself; the server only issues the swap
- * instructions for a basket it priced, and later co-signs the message it is
- * shown. A plan is a short-lived receipt tying a mint to the basket the server
+ * instructions for a box it priced, and later co-signs the message it is
+ * shown. A plan is a short-lived receipt tying a mint to the box the server
  * approved, so a co-signature can be refused for anything else.
  */
 import type { Address } from "@solana/kit";
-import type { Basket } from "./basket";
-import type { BasketStrategy } from "./strategies";
+import type { PlannedBox } from "./plannedBox";
+import type { BoxStrategy } from "./strategies";
 
 export interface BoxPlan {
   nftMint: Address;
@@ -19,8 +19,10 @@ export interface BoxPlan {
   durationSecs: number;
   amounts: bigint[];
   mints: Address[];
-  basket: Basket;
-  strategy: BasketStrategy;
+  box: PlannedBox;
+  strategy: BoxStrategy;
+  /** Hex seed for the per-token vesting schedules, rolled when the plan is made. */
+  seed: string;
   expiresAt: number;
 }
 
