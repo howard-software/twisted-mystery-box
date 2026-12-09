@@ -87,9 +87,9 @@ export function boxArtSvg(box: BoxDto): string {
   const weightTotal = chips.reduce((sum, chip) => sum + chip.weight, 0) || 10_000;
   const count = chips.length;
 
-  // Blue → violet, so a box reads as part of the app rather than as a random
-  // hue; the seed decides where in that range it sits.
-  const hue = 205 + (seed[0]! % 105);
+  // Navy → steel, the app's own palette; the seed decides where in that range
+  // the box sits, so boxes still differ without fighting the template.
+  const hue = 205 + (seed[0]! % 45);
   const phase = (seed[1]! / 256) * Math.PI * 2;
   const crowd = count > 3;
   const ring = crowd ? 124 : 132;
@@ -143,16 +143,16 @@ export function boxArtSvg(box: BoxDto): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}" role="img" aria-label="Mystery box: ${escapeXml(label)}">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${hex(hue, 48, 17)}" />
-      <stop offset="1" stop-color="${hex(hue + 38, 62, 34)}" />
+      <stop offset="0" stop-color="${hex(hue, 30, 15)}" />
+      <stop offset="1" stop-color="${hex(hue + 18, 42, 32)}" />
     </linearGradient>
     <radialGradient id="glow" cx="0.5" cy="0.32" r="0.62">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.22" />
       <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
     </radialGradient>
   </defs>
-  <rect width="${SIZE}" height="${SIZE}" rx="52" fill="url(#bg)" />
-  <rect width="${SIZE}" height="${SIZE}" rx="52" fill="url(#glow)" />
+  <rect width="${SIZE}" height="${SIZE}" fill="url(#bg)" />
+  <rect width="${SIZE}" height="${SIZE}" fill="url(#glow)" />
   <circle cx="${CENTER}" cy="${CENTER}" r="${outerRing}" fill="none"
     stroke="#ffffff" stroke-opacity="0.08" stroke-width="1" stroke-dasharray="2 10" />
 ${nodes}

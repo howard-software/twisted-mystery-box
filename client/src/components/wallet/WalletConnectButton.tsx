@@ -3,6 +3,7 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useWallet } from "../../hooks/useWallet";
+import { useAppConfig } from "../../lib/appConfig";
 import { RPC_URL } from "../../lib/solana";
 import { shortenAddress } from "../../lib/format";
 import { useToast } from "../../lib/toast";
@@ -10,6 +11,7 @@ import { LOCAL_WALLET_ICON } from "../../lib/localWallets";
 import type { UiWallet } from "../../lib/walletStandard";
 
 export function WalletConnectButton() {
+  const { config } = useAppConfig();
   const {
     wallets,
     localWallets,
@@ -108,7 +110,7 @@ export function WalletConnectButton() {
                     alt=""
                     width={22}
                     height={22}
-                    style={{ borderRadius: 6 }}
+                    style={{ borderRadius: 0 }}
                   />
                   <span className="stack" style={{ gap: 0, minWidth: 0 }}>
                     <span style={{ fontWeight: 600 }}>{record.label}</span>
@@ -138,15 +140,21 @@ export function WalletConnectButton() {
             );
           })}
 
-          <Button
-            variant="primary"
-            size="sm"
-            block
-            onClick={() => void handleCreate()}
-            loading={creating}
-          >
-            {localWallets.length === 0 ? "Create a local wallet" : "Create another local wallet"}
-          </Button>
+          {config?.faucet === false ? (
+            <p className="muted small" style={{ margin: "12px 0 0" }}>
+              This deployment has no faucet — connect a wallet that already holds SOL.
+            </p>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              block
+              onClick={() => void handleCreate()}
+              loading={creating}
+            >
+              {localWallets.length === 0 ? "Create a local wallet" : "Create another local wallet"}
+            </Button>
+          )}
         </div>
 
         {extensionWallets.length > 0 ? (
@@ -170,7 +178,7 @@ export function WalletConnectButton() {
                         alt=""
                         width={24}
                         height={24}
-                        style={{ borderRadius: 6 }}
+                        style={{ borderRadius: 0 }}
                       />
                     ) : null}
                     <span style={{ fontWeight: 600 }}>{candidate.name}</span>

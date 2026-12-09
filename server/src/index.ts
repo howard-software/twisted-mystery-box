@@ -17,7 +17,7 @@ import {
 } from "./bootstrap/testWallet";
 import { config } from "./config";
 import { getBackendSigner, getDeployment, loadDeployment } from "./deployment";
-import { airdropSol, getSolBalance, rpc, signAndSend, sleep } from "./solana";
+import { airdropSol, getSolBalance, rpc, signAndSend, sleep, timeTravel } from "./solana";
 import { prepareBox } from "./services/boxes";
 import { buildBoxPlan, finalizeBoxPlan } from "./services/boxPlan";
 import { parseStrategy } from "./services/strategies";
@@ -94,6 +94,7 @@ app.get("/api/config", (c) => {
     cluster: "localnet",
     swapProvider: config.swapProvider,
     devTools: config.devToolsEnabled,
+    faucet: config.faucetEnabled || config.devToolsEnabled,
     siwsDomain: config.siwsDomain,
     limits: {
       minTokens: config.boxTokenRange[0],
@@ -456,10 +457,15 @@ app.get("/api/dev/signer", async (c) => {
 });
 
 app.post("/api/dev/airdrop", async (c) => {
-  if (!config.devToolsEnabled) throw new HTTPException(403, { message: "dev tools are disabled" });
+  // The faucet is safe to leave on for a public demo: it mints SOL on this
+  // throwaway validator. DEV_TOOLS opens it too, with a higher ceiling.
+  if (!config.faucetEnabled && !config.devToolsEnabled) {
+    throw new HTTPException(403, { message: "the faucet is disabled" });
+  }
   const body = (await c.req.json()) as { address?: string; sol?: number };
   if (!body.address) throw new HTTPException(400, { message: "address is required" });
-  const sol = Math.min(Math.max(Number(body.sol ?? 10), 1), 100);
+  const ceiling = config.devToolsEnabled ? 100 : 10;
+  const sol = Math.min(Math.max(Number(body.sol ?? 10), 1), ceiling);
   const signature = await airdropSol(address(body.address), sol);
   return c.json({ signature, sol });
 });
@@ -476,47 +482,14 @@ app.post("/api/dev/time-travel", async (c) => {
     throw new HTTPException(400, { message: "seconds must be a positive number" });
   }
 
-  // Base the jump on the *chain* clock, not the wall clock: after a previous
-  // time travel the two diverge and Surfpool refuses to travel backwards.
-  const clockAccount = await rpc
-    .getAccountInfo(address("SysvarC1ock11111111111111111111111111111111"), {
-      encoding: "base64",
-    })
-    .send();
-  let chainNow = Math.floor(Date.now() / 1000);
-  if (clockAccount.value) {
-    const raw = atob(clockAccount.value.data[0]);
-    const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0));
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (bytes.length >= 40) chainNow = Number(view.getBigUint64(32, true));
-  }
-  const target = (chainNow + seconds) * 1000;
-  const attempt = async (params: Record<string, unknown>) => {
-    const response = await fetch(config.rpcUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "surfnet_timeTravel",
-        params: [params],
-      }),
-    });
-    return (await response.json()) as { result?: unknown; error?: { message?: string } };
-  };
-
-  // Surfpool 1.9 accepts `absoluteTimestamp`; older builds used `unixTimestamp`.
-  let result = await attempt({ absoluteTimestamp: target });
-  if (result.error) result = await attempt({ unixTimestamp: target });
-  if (result.error) {
+  try {
+    const timestamp = await timeTravel(seconds);
+    return c.json({ ok: true, seconds, timestamp });
+  } catch (error) {
     throw new HTTPException(501, {
-      message: `surfnet_timeTravel is unavailable: ${result.error.message ?? "unknown error"}`,
+      message: error instanceof Error ? error.message : "surfnet_timeTravel is unavailable",
     });
   }
-
-  // Let the runtime settle on the new clock.
-  await sleep(500);
-  return c.json({ ok: true, seconds, timestamp: target });
 });
 
 // ---------------------------------------------------------------------------

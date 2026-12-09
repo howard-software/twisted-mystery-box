@@ -5,7 +5,7 @@
  * implement one RPC method still renders the rest.
  */
 import type { Address, Signature } from "@solana/kit";
-import { rpc } from "./solana";
+import { fromBase64, rpc } from "./solana";
 
 export interface RecentTransaction {
   signature: string;
@@ -111,6 +111,57 @@ export async function loadChainSnapshot(programId: string | null): Promise<Chain
       err: entry.err,
       memo: entry.memo,
     })),
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
+ * The validator's clock. Vesting is computed against this, and Surfpool lets an
+ * operator move it (the demo advances a day a minute), so the homepage shows it
+ * rather than the browser's clock.
+ *
+ * Layout of the Clock sysvar: slot u64 @0, epoch_start_timestamp i64 @8,
+ * epoch u64 @16, leader_schedule_epoch u64 @24, unix_timestamp i64 @32.
+ */
+const CLOCK_SYSVAR = "SysvarC1ock11111111111111111111111111111111" as Address;
+
+export interface ChainClock {
+  /** Seconds since the epoch, per the validator. */
+  chainTime: number;
+  /** Seconds since the epoch, per this browser — the baseline for drift. */
+  wallTime: number;
+  slot: bigint | null;
+  epoch: number | null;
+  /** ms, for interpolating between refreshes. */
+  fetchedAt: number;
+}
+
+export async function loadChainClock(): Promise<ChainClock> {
+  const [account, slot, epochInfo] = await Promise.all([
+    settled(rpc.getAccountInfo(CLOCK_SYSVAR, { encoding: "base64" }).send()),
+    settled(rpc.getSlot().send()),
+    settled(rpc.getEpochInfo().send()),
+  ]);
+
+  let chainTime = Math.floor(Date.now() / 1000);
+  const data = account?.value?.data?.[0];
+  if (data) {
+    try {
+      const bytes = fromBase64(data);
+      if (bytes.length >= 40) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        chainTime = Number(view.getBigInt64(32, true));
+      }
+    } catch {
+      // A malformed sysvar means "show the wall clock", not a broken page.
+    }
+  }
+
+  return {
+    chainTime,
+    wallTime: Math.floor(Date.now() / 1000),
+    slot: slot ?? null,
+    epoch: epochInfo ? Number(epochInfo.epoch) : null,
     fetchedAt: Date.now(),
   };
 }

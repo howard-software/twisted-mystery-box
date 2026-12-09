@@ -7,6 +7,7 @@ import { useBidNotifications } from "../hooks/useBidNotifications";
 import { useAppConfig } from "../lib/appConfig";
 import { MysteryBoxCard } from "../components/box/MysteryBoxCard";
 import { BidNotificationBanner } from "../components/marketplace/BidNotificationBanner";
+import { ChainStatusBar } from "../components/marketplace/ChainStatusBar";
 import { Button } from "../components/ui/Button";
 import { LoadingBlock } from "../components/ui/Spinner";
 import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
@@ -93,6 +94,8 @@ export function MarketplacePage() {
           </div>
         </div>
       </section>
+
+      <ChainStatusBar />
 
       {isAuthenticated && notifications.length > 0 ? (
         <BidNotificationBanner

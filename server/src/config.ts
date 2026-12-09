@@ -61,6 +61,12 @@ export const config = {
   testUserAirdropSol: envNumber("TEST_USER_AIRDROP_SOL", 50),
   /** Opt-in: /api/dev/* can hand out a private key, so anything but "true" is off. */
   devToolsEnabled: env("DEV_TOOLS", "false") === "true",
+  /**
+   * The faucet is the one dev route a hosted demo wants: it lets a visitor
+   * create a browser wallet and fund it. It can only mint SOL on this
+   * validator and is capped at 10 SOL per call.
+   */
+  faucetEnabled: env("FAUCET_ENABLED", "false") === "true",
   corsOrigin: env("CORS_ORIGIN", "http://localhost:5173,http://127.0.0.1:5173"),
 } as const;
 

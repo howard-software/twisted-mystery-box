@@ -1,29 +1,37 @@
 # Public demo override: one hostname behind Caddy (automatic TLS).
 #
-#   DEMO_HOST=demo.example.com docker compose \
+#   DEMO_HOST=demo.example.com JWT_SECRET=$(openssl rand -hex 32) docker compose \
 #     -f docker-compose.yml -f docker-compose.demo.yml up -d --build
 #
 # Differences from the local stack:
-#   * nothing but Caddy is published; the API, the RPC and the Vite server are
-#     reachable only through https://${DEMO_HOST} (paths /api, /rpc, /)
-#   * the browser is told the public URLs at container start, because the client
-#     is a Vite dev server that resolves VITE_* from its environment
-#   * Vite's Host-header allowlist is set to the same hostname
+#   * only Caddy is published; the API, the validator and the client are
+#     reachable only through https://${DEMO_HOST} (/api, /rpc, /)
+#   * the client is a production `vite build` served by nginx, with the API and
+#     RPC paths baked in (same origin), not a Vite dev server
+#   * a gateway sits in front of the API and the RPC: per-IP rate limits, and a
+#     JSON-RPC method allowlist that leaves surfnet_* cheatcodes unreachable
+#   * DEV_TOOLS is off, so /api/dev/signer (a funded private key) and
+#     /api/dev/time-travel do not exist for visitors
 #
 # DEMO_HOST has no default on purpose: a wrong value silently yields a broken
-# deployment (the client would fall back to localhost), so compose refuses to
+# deployment (the cert would be for the wrong name), so compose refuses to
 # start without it.
 name: twisted-mystery-box
 
 services:
   surfpool:
-    # Only Caddy needs to reach it. Add "127.0.0.1:8899:8899" back temporarily
-    # if you want to poke the RPC from the server's shell.
+    # Only the gateway needs to reach it. Add "127.0.0.1:8899:8899" back
+    # temporarily if you want to poke the RPC from the server's shell.
     ports: !reset []
 
   server:
     ports: !reset []
     environment:
+      # Belt and braces: the base file already defaults to false.
+      DEV_TOOLS: "false"
+      # Visitors still need SOL to sign; the faucet is the one dev route the
+      # demo keeps, capped at 10 SOL per call and 10 calls/min per IP (gateway).
+      FAUCET_ENABLED: "true"
       # Requests through the proxy are same-origin, but a wallet popup can still
       # send one; this is the origin we trust.
       CORS_ORIGIN: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}
@@ -33,20 +41,36 @@ services:
       # you keep running: JWT_SECRET=$(openssl rand -hex 32)
       JWT_SECRET: ${JWT_SECRET:-}
 
+  # Same-origin API + RPC, rate limited, RPC allowlisted.
+  gateway:
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+      surfpool:
+        condition: service_healthy
+    environment:
+      API_TARGET: http://server:3001
+      RPC_TARGET: http://surfpool:8899
+
   client:
     ports: !reset []
-    environment:
-      VITE_API_URL: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}/api
-      VITE_RPC_URL: https://${DEMO_HOST:?set DEMO_HOST to the public hostname}/rpc
-      CLIENT_ALLOWED_HOSTS: ${DEMO_HOST:?set DEMO_HOST to the public hostname}
+    build:
+      target: static
+      args:
+        # Empty base = same origin; the paths already start with /api.
+        VITE_API_URL: ""
+        VITE_RPC_URL: "/rpc"
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
       - client
-      - server
-      - surfpool
+      - gateway
     ports:
       - "80:80"
       - "443:443"

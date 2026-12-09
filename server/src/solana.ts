@@ -51,6 +51,44 @@ export async function getSolBalance(wallet: Address): Promise<bigint> {
   return value;
 }
 
+/**
+ * Moves the validator's clock forward by `seconds` via Surfpool's
+ * `surfnet_timeTravel` cheatcode. Lives here rather than in the route so the
+ * smoke test can drive it with `/api/dev/*` switched off.
+ *
+ * The jump is based on the *chain* clock: after a previous travel the two
+ * diverge, and Surfpool refuses to travel backwards.
+ */
+export async function timeTravel(seconds: number): Promise<number> {
+  const chainNow = await getChainTimestamp();
+  const target = (chainNow + seconds) * 1000;
+
+  const attempt = async (params: Record<string, unknown>) => {
+    const response = await fetch(config.rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "surfnet_timeTravel",
+        params: [params],
+      }),
+    });
+    return (await response.json()) as { result?: unknown; error?: { message?: string } };
+  };
+
+  // Surfpool 1.9 accepts `absoluteTimestamp`; older builds used `unixTimestamp`.
+  let result = await attempt({ absoluteTimestamp: target });
+  if (result.error) result = await attempt({ unixTimestamp: target });
+  if (result.error) {
+    throw new Error(`surfnet_timeTravel is unavailable: ${result.error.message ?? "unknown error"}`);
+  }
+
+  // Let the runtime settle on the new clock.
+  await sleep(500);
+  return target;
+}
+
 /** Airdrops and waits until the balance actually moves (Surfpool is instant). */
 export async function airdropSol(wallet: Address, sol: number): Promise<Signature | null> {
   const amount = lamports(BigInt(Math.round(sol * 1_000_000_000)));

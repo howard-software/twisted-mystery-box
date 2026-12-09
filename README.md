@@ -13,8 +13,10 @@ external oracle required.
 ## Quick start
 
 ```bash
-docker compose up --build
+DEV_TOOLS=true docker compose up --build
 ```
+
+`DEV_TOOLS=true` is what enables the surfpool bar, the seeded test wallet and `/api/dev/*`; the compose file defaults it to `false` (put it in `.env`, which is gitignored, to stop typing it). The faucet stays on either way — a browser wallet needs SOL for fees.
 
 | Service             | URL                                   | Notes                                      |
 | ------------------- | ------------------------------------- | ------------------------------------------ |
@@ -27,6 +29,11 @@ Four screens: **Marketplace** (browse and bid), **Create box**, **My wallet** (e
 connected wallet holds — NFTs with artwork resolved from Metaplex or Token-2022 metadata when the
 mint has it, plus token balances and boxes) and **Blockchain** (Surfpool slot, epoch, TPS, fee and
 version, with the last dozen program transactions, refreshed every 6s).
+
+The marketplace opens with a chain strip: the validator's own clock (ticking, with the drift from
+your browser's clock called out), plus slot, epoch, cluster and swap provider. It reads the Clock
+sysvar over RPC, so it shows the chain's time rather than the machine's — which is what makes the
+demo clock below legible when it advances a day a minute.
 
 The API logs a **manual testing wallet** on boot — public key, base58 private key and the 64-byte
 keypair array — already funded with 50 SOL on the local validator:
@@ -69,47 +76,93 @@ docker compose down -v && docker compose up --build
 
 ## Demo on a server
 
-The compose stack is localhost-shaped by default: the browser is told
-`http://localhost:3001` and `http://localhost:8899`, and only the API loopback port is
-published. `docker-compose.demo.yml` puts one public hostname in front of everything with
-[Caddy](https://caddyserver.com) doing TLS:
+`docker-compose.demo.yml` puts one public hostname in front of everything, terminates TLS with
+[Caddy](https://caddyserver.com), and keeps the validator, the API and the dev surface off the
+public internet:
 
 ```bash
-DEMO_HOST=demo.example.com JWT_SECRET=$(openssl rand -hex 32) \
+DEMO_HOST=demo.example.com \
+JWT_SECRET=$(openssl rand -hex 32) \
   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
 ```
 
-Caddy then serves:
+| Path     | Backend                  | Notes                                                   |
+| -------- | ------------------------ | ------------------------------------------------------- |
+| `/`      | client:80                | static `vite build` on nginx, SPA fallback              |
+| `/api/*` | gateway → server:3001    | 120 req/min per IP                                      |
+| `/rpc`   | gateway → surfpool:8899  | JSON-RPC method allowlist, 600 req/min per IP           |
 
-| Path   | Backend        | Notes                                              |
-| ------ | -------------- | -------------------------------------------------- |
-| `/`    | client:5173    | Vite dev server, HMR websocket included            |
-| `/api` | server:3001    | prefix preserved, the API routes live at `/api/*`  |
-| `/rpc` | surfpool:8899  | prefix stripped; this is the browser's chain access |
+Only 80/443 are published. The API (loopback), the Vite dev port and Surfpool's 8899/8900 are
+not reachable from outside, and the browser is told the same-origin paths (`/api`, `/rpc`) at
+build time, so there is no CORS in the demo path at all.
 
-Only 80/443 are published; the API, Vite and Surfpool ports stop being reachable from
-outside. `VITE_API_URL`, `VITE_RPC_URL`, `CORS_ORIGIN`, `SIWS_DOMAIN`, `SIWS_URI` and
-Vite's Host allowlist are all derived from `DEMO_HOST`, so there is one variable to get
-right. Surfpool does not need a public port: the browser reaches it through `/rpc`, which
-is also why a wallet only has to be pointed at `https://DEMO_HOST/rpc`.
+What the demo config changes, and why:
 
-Requirements: an A/AAAA record for `DEMO_HOST` pointing at the machine, inbound 80+443,
-and **outbound HTTPS** — Surfpool forks mainnet and clones accounts (CoinGecko mints,
-Jupiter pools) on demand, so it cannot run air-gapped.
+* **Dev tools off, faucet on.** `DEV_TOOLS` defaults to `false`, so `/api/dev/signer` (which
+  returns a funded private key) and `/api/dev/time-travel` (which moves the chain clock and
+  unlocks every box) do not exist. The UI reads `/api/config` and stops rendering the surfpool
+  bar, so visitors see no dead buttons. What the demo keeps is `POST /api/dev/airdrop`
+  (`FAUCET_ENABLED=true`): it only mints SOL on this throwaway validator — 10 SOL per call, 10
+  calls/min per IP — and it is what the connect modal's "Create a local wallet" needs. If a
+  visitor wants to use their own wallet instead, Phantom and Backpack accept a custom RPC, so
+  point them at `https://DEMO_HOST/rpc`.
+* **RPC method allowlist.** The browser needs `sendTransaction`, `simulateTransaction` and the
+  read methods listed in `deploy/gateway.ts` — and Surfpool answers `surfnet_resetNetwork`,
+  `surfnet_timeTravel`, `surfnet_setAccount` and `requestAirdrop` on the same port. The gateway
+  refuses anything not on the list with JSON-RPC `-32601`, so a visitor cannot wipe the chain,
+  move its clock or mint themselves SOL. Add a method to that set if a screen needs one.
+* **Rate limits.** The API spends CoinGecko and Jupiter quota per request and has no auth on its
+  read paths, so the gateway applies a fixed window per IP and answers `429` with `Retry-After`.
+* **Keys split.** `provider.json` is the program's upgrade authority. It now lives on the `keys`
+  volume, mounted only into `anchor-deployer`; the API gets `/shared/backend-authority.json` and
+  nothing else. Older volumes are migrated automatically on the next deploy.
 
-Things to know before pointing people at it:
+Requirements: an A/AAAA record for `DEMO_HOST` pointing at the machine, inbound 80+443, and
+**outbound HTTPS** — Surfpool forks mainnet and clones accounts (CoinGecko mints, Jupiter pools)
+on demand, so it cannot run air-gapped.
 
-* `DEV_TOOLS=true` is what lets a visitor drive the app without a wallet ("Create a local
-  wallet" mints a keypair in their browser and funds it via `/api/dev/airdrop`). It also means
-  `/api/dev/signer` hands the seeded test wallet to anyone who asks, and `/rpc` exposes
-  Surfpool's admin RPC methods. Fine for a throwaway fork demo, not for anything holding value.
-* The chain is in memory. Every `docker compose up` (or container restart) wipes it and
-  redeploys the program — demo data never persists.
-* The client is a Vite **dev** server. Good enough for a demo; if this ever becomes
-  something longer-lived, build it (`npm run build:client`) and serve `client/dist` from
-  Caddy instead of `client:5173`.
-* One hostname, one machine: no rate limiting, no per-user isolation. Assume the demo
-  chain is public and disposable.
+The chain is in memory and the demo is disposable: if someone griefs it, or you want a clean
+slate before a talk, `docker compose ... down && docker compose ... up -d` redeploys the program
+with the same keys and the same program ID, and
+`docker compose exec -T server sh -lc 'cd /app/server && bun run scripts/smoke.ts'` reseeds a
+working box, bid and claim.
+
+## Demo clock
+
+A cron every minute drives a 30-minute loop, so a box created on stage actually
+unlocks while people watch:
+
+| Tick   | What happens                                                       |
+| ------ | ------------------------------------------------------------------ |
+| 1–30   | `surfnet_timeTravel` +86 400 s — the chain advances a day a minute |
+| 31     | chain wiped (`surfnet_resetNetwork`), program redeployed, reseeded |
+
+`deploy/demo-tick.sh` is the tick. It is **off until you arm it**: it exits
+silently unless `deploy/demo-clock.env` exists, so an unattended cron never
+wipes a stack nobody pointed it at.
+
+```bash
+cp deploy/demo-clock.env.example deploy/demo-clock.env   # arm it; edit to taste
+rm deploy/demo-clock.env                                 # stop it
+```
+
+The file names the stack (`COMPOSE_ARGS`, `DEMO_HOST` for the hosted demo) and
+the knobs: `TICKS=30`, `SECONDS_PER_TICK=86400`, `RESEED=1`. State lives in
+`.demo-clock/` (tick count, lock, last reseed log) and is gitignored.
+
+What a reset really means: Surfpool's program and every box are gone, the
+program is redeployed from the cached keys (same program ID) and the smoke test
+reseeds one box. Visitors' local wallets keep their SOL from the faucet, but
+their boxes do not survive — that is the price of "back to zero". Reseeding runs
+with `SMOKE_TIME_TRAVEL=0`, so the new cycle starts at wall-clock time rather
+than a day ahead.
+
+On a host without Hermes, the same script works from a plain crontab or a
+systemd timer:
+
+```cron
+* * * * * cd /srv/twisted-mystery-box && ./deploy/demo-tick.sh
+```
 
 ## The flows
 
@@ -360,17 +413,20 @@ validator. Three things follow from that and are worth knowing before you reuse 
 
 * **No keys are in the repo.** `anchor/keys/provider.json` (the deployment wallet and program
   upgrade authority), `anchor/keys/backend-authority.json`, `tmb-keypair.json` and the test wallet
-  are all generated on first run and gitignored. Seeding a wallet via `PROVIDER_SEED` /
+  are all generated on first run and gitignored. In compose the provider key lives on the `keys`
+  volume, which only the deployer mounts: the program is upgradeable, so that key is the whole
+  demo. Seeding a wallet via `PROVIDER_SEED` /
   `BACKEND_AUTHORITY_SEED` is supported but the resulting private key is `sha256(seed)`: only do it
   on a validator you would throw away. A fresh clone mints its own program ID, since the program
   keypair is not published.
 * **`/api/dev/*` is a local convenience, not an API.** The connect modal's "create a local
-  wallet" is really `POST /api/dev/airdrop` plus a browser-generated keypair, and
+  wallet" is really the faucet `POST /api/dev/airdrop` plus a browser-generated keypair, and
   `GET /api/dev/signer` still hands out the seeded test wallet's private key for scripting. All
-  of it is off unless `DEV_TOOLS=true` (the compose file opts in explicitly, and publishes the
-  API on loopback only). Set `DEV_TOOLS=false` and a real `JWT_SECRET` on anything reachable
-  from another machine — with `JWT_SECRET` unset the server signs sessions with a random
-  per-boot secret, so tokens die on restart.
+  of it is off unless `DEV_TOOLS=true`, and `/api/config` reports the flag so the UI can hide the
+  dev bar. The hosted demo (`docker-compose.demo.yml`) forces it off and fronts the API and the
+  RPC with `deploy/gateway.ts`, which rate limits per IP and allows only the JSON-RPC methods the
+  app calls — `surfnet_*` cheatcodes never reach Surfpool. Set a real `JWT_SECRET` too: with it
+  unset the server signs sessions with a random per-boot secret, so tokens die on restart.
 * **The program is unaudited.** `claim_vested` pays out of token vaults and `accept_bid` moves SOL
   and an NFT; the account constraints are the only guard. Read them before pointing anyone's money
   at it.

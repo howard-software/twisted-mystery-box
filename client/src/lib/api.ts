@@ -1,6 +1,11 @@
 /** Typed client for the Twisted Mystery Box API. */
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3001";
+/**
+ * Base for API calls. Empty means "same origin", which is how a deployed demo
+ * serves the API behind the edge proxy; the paths below already start with
+ * `/api`, so no prefix is added here.
+ */
+const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3001").trim();
 
 /**
  * Animated artwork for a box NFT: an SVG this API generates from the box's own
@@ -31,7 +36,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
   try {
     response = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
-    throw new ApiError(`Cannot reach the API at ${API_URL}`, 0);
+    throw new ApiError(`Cannot reach the API at ${API_URL || "this origin"}`, 0);
   }
 
   const text = await response.text();
@@ -179,6 +184,8 @@ export interface AppConfig {
   cluster: string;
   swapProvider: "auto" | "jupiter" | "mock";
   devTools: boolean;
+  /** POST /api/dev/airdrop is available (browser wallets need it to sign). */
+  faucet: boolean;
   siwsDomain: string;
   limits: { minTokens: number; maxTokens: number; maxEur: number };
 }

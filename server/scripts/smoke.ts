@@ -35,6 +35,7 @@ import {
   TOKEN_2022_PROGRAM_ADDRESS,
 } from "../../shared/src/index";
 import { generateKeypair } from "../src/keys";
+import { timeTravel } from "../src/solana";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:3001";
 const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8899";
@@ -85,6 +86,26 @@ async function confirm(signature: string, timeoutMs = 90_000) {
   throw new Error(`tx ${signature} not confirmed`);
 }
 
+/**
+ * Funds a wallet. The API faucet is the supported path: a hosted demo does not
+ * proxy `requestAirdrop` through its RPC gateway, and this is what a visitor's
+ * "create a local wallet" button uses too. The direct airdrop stays as the
+ * fallback for a bare validator.
+ */
+async function fund(target: Address, wantSol: number): Promise<void> {
+  try {
+    const result = await api<{ signature: string | null; sol: number }>("/api/dev/airdrop", {
+      method: "POST",
+      body: JSON.stringify({ address: target, sol: wantSol }),
+    });
+    console.log(`  · faucet sent ${result.sol} SOL`);
+  } catch (error) {
+    console.log(`  · faucet unavailable (${error instanceof Error ? error.message : error})`);
+    await rpc.requestAirdrop(target, sol(wantSol), { commitment: "confirmed" }).send();
+  }
+  await sleep(500);
+}
+
 async function main() {
   console.log("\nTwisted Mystery Box · smoke test");
   const config = await api<{ programId: string; swapProvider: string }>("/api/config");
@@ -92,10 +113,9 @@ async function main() {
 
   // 1 — throwaway user wallet, funded from the faucet
   const wallet = await generateKeypair();
-  await rpc.requestAirdrop(wallet.signer.address, sol(100), { commitment: "confirmed" }).send();
-  await sleep(500);
+  await fund(wallet.signer.address, 10);
   const balance = (await rpc.getBalance(wallet.signer.address).send()).value;
-  check("wallet funded", balance >= sol(50), `${Number(balance) / 1e9} SOL`);
+  check("wallet funded", balance >= sol(5), `${Number(balance) / 1e9} SOL`);
 
   // 2 — SIWS
   const challenge = await api<{ message: string }>(
@@ -214,20 +234,38 @@ async function main() {
     `${((earlyClaimed / Math.max(supply, 1)) * 100).toFixed(4)}% of supply`,
   );
 
-  // 9 — advance Surfpool's clock past the window, then harvest
-  await api("/api/dev/time-travel", { method: "POST", body: JSON.stringify({ seconds: 90_000 }) });
-  await sleep(800);
-  await sendIx([await claimIx(config.programId, wallet.signer.address, prepared.boxAddress, tokens)]);
-  const after = await api<{ tokens?: Array<{ claimedAmount: string }> }>(
-    `/api/boxes/${prepared.nftMint}`,
-  );
-  const claimed = (after.tokens ?? []).reduce((sum, token) => sum + Number(token.claimedAmount), 0);
-  check("harvest released tokens", claimed > 0, `${claimed} base units claimed`);
+  // 9 — advance Surfpool's clock past the window, then harvest.
+  //
+  // Skipped when `surfnet_timeTravel` is not reachable (a hosted demo keeps it
+  // away from the public RPC) and when SMOKE_TIME_TRAVEL=0, which the demo
+  // clock uses so a reseed does not leave the chain a day in the future.
+  let clockAdvanced = process.env.SMOKE_TIME_TRAVEL !== "0";
+  if (clockAdvanced) {
+    try {
+      await timeTravel(90_000);
+      await sleep(800);
+    } catch (error) {
+      clockAdvanced = false;
+      console.log(
+        `  · clock is locked (${error instanceof Error ? error.message : error}) — skipping the harvest check`,
+      );
+    }
+  } else {
+    console.log("  · SMOKE_TIME_TRAVEL=0 — leaving the chain clock alone");
+  }
+
+  if (clockAdvanced) {
+    await sendIx([await claimIx(config.programId, wallet.signer.address, prepared.boxAddress, tokens)]);
+    const after = await api<{ tokens?: Array<{ claimedAmount: string }> }>(
+      `/api/boxes/${prepared.nftMint}`,
+    );
+    const claimed = (after.tokens ?? []).reduce((sum, token) => sum + Number(token.claimedAmount), 0);
+    check("harvest released tokens", claimed > 0, `${claimed} base units claimed`);
+  }
 
   // 10 — a second wallet bids, then withdraws
   const bidder = await generateKeypair();
-  await rpc.requestAirdrop(bidder.signer.address, sol(20), { commitment: "confirmed" }).send();
-  await sleep(500);
+  await fund(bidder.signer.address, 10);
   const [bidState] = await findBidPda(
     address(config.programId),
     prepared.nftMint as Address,

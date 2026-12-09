@@ -17,7 +17,21 @@ import {
   type Signature,
 } from "@solana/kit";
 
-export const RPC_URL = (import.meta.env.VITE_RPC_URL as string | undefined) ?? "http://localhost:8899";
+/**
+ * The browser talks to whatever endpoint the build was given. A same-origin
+ * demo serves the JSON-RPC through the edge proxy at `/rpc`, and the compiler
+ * needs an absolute URL, so relative values are resolved against the page.
+ */
+function resolveEndpoint(raw: string): string {
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const base =
+    typeof window === "undefined" ? "http://localhost:8899" : window.location.origin;
+  return new URL(raw.startsWith("/") ? raw : `/${raw}`, base).toString();
+}
+
+export const RPC_URL = resolveEndpoint(
+  ((import.meta.env.VITE_RPC_URL as string | undefined) ?? "").trim() || "http://localhost:8899",
+);
 
 export const rpc = createSolanaRpc(RPC_URL);
 

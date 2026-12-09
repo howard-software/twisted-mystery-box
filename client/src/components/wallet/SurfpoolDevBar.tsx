@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
+import { useAppConfig } from "../../lib/appConfig";
 import { useToast } from "../../lib/toast";
 import { Button } from "../ui/Button";
 import { useWallet } from "../../hooks/useWallet";
 
 export function SurfpoolDevBar({ onChainChanged }: { onChainChanged?: () => void }) {
   const { account } = useWallet();
+  const { config } = useAppConfig();
   const { push } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+
+  // The API exposes /api/dev/* only when DEV_TOOLS is on, so a hosted demo
+  // never renders buttons that would answer 403.
+  if (!config?.devTools) return null;
 
   const airdrop = async () => {
     if (!account) return;

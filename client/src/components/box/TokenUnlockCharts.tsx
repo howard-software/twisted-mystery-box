@@ -16,7 +16,8 @@ import { formatEurPrice, formatUnits } from "../../lib/format";
 import { tokenEntryPriceEur } from "../../lib/boxValue";
 import { useEurPerUsd } from "../../lib/fx";
 
-const COLORS = ["#2f5be8", "#6366f1", "#0ea5a4", "#d6409f", "#b45309", "#0f9d6e"];
+/* Series palette from the reference: ink, steel, teal, plum, amber, green. */
+const COLORS = ["#0c1629", "#4a5a6b", "#2f7f7a", "#8a5a78", "#8a6a24", "#2f7d5b"];
 /** Curve samples across the window; each segment needs a few to show its knee. */
 const STEPS = 40;
 
@@ -138,32 +139,32 @@ export function TokenUnlockCharts({
                       <stop offset="100%" stopColor={token.color} stopOpacity={0.18} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(15,23,42,0.08)" vertical={false} />
+                  <CartesianGrid stroke="rgba(12,22,41,0.08)" vertical={false} />
                   <XAxis
                     dataKey="t"
                     type="number"
                     domain={[0, 100]}
                     tickFormatter={(value: number) => `${value}%`}
-                    stroke="rgba(15,23,42,0.18)"
-                    tick={{ fill: "#8b92a5", fontSize: 10 }}
+                    stroke="rgba(12,22,41,0.16)"
+                    tick={{ fill: "#727a84", fontSize: 10 }}
                     tickLine={false}
                   />
                   <YAxis
                     domain={[0, "auto"]}
-                    stroke="rgba(15,23,42,0.18)"
-                    tick={{ fill: "#8b92a5", fontSize: 10 }}
+                    stroke="rgba(12,22,41,0.16)"
+                    tick={{ fill: "#727a84", fontSize: 10 }}
                     tickLine={false}
                     width={64}
                     tickFormatter={(value: number) => formatUnits(value, { compact: true })}
                   />
                   <Tooltip
                     contentStyle={{
-                      background: "#ffffff",
-                      border: "1px solid #e7e9f2",
-                      color: "#16181f",
-                      borderRadius: 12,
+                      background: "#0c1629",
+                      border: "1px solid #0c1629",
+                      color: "#ffffff",
+                      borderRadius: 0,
                       fontSize: 12,
-                      boxShadow: "0 18px 40px -30px rgba(23, 32, 64, 0.4)",
+                      boxShadow: "0 18px 40px -30px rgba(12, 22, 41, 0.45)",
                     }}
                     labelFormatter={(value) => `${value}% of the window`}
                     formatter={(value, name) => [formatUnits(Number(value ?? 0)), String(name)]}
@@ -174,7 +175,7 @@ export function TokenUnlockCharts({
                     fill={`url(#${token.gradientId})`}
                     stroke="none"
                   />
-                  <ReferenceLine x={now} stroke="rgba(15,23,42,0.35)" strokeDasharray="4 4" />
+                  <ReferenceLine x={now} stroke="rgba(12,22,41,0.35)" strokeDasharray="4 4" />
                   <Line
                     type="linear"
                     dataKey="unlocked"

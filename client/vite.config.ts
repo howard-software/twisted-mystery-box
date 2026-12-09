@@ -31,5 +31,7 @@ export default defineConfig({
     watch: { ignored: ["**/node_modules/**", "**/target/**"] },
   },
   optimizeDeps: { exclude: ["@shared"] },
-  build: { target: "es2022", sourcemap: true },
+  // Sourcemaps are for local debugging; the hosted demo publishes the bundle,
+  // so a production build ships without them unless VITE_SOURCEMAP=true.
+  build: { target: "es2022", sourcemap: process.env.VITE_SOURCEMAP === "true" },
 });

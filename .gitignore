@@ -32,3 +32,8 @@ client/dist/
 # design reference dropped in locally, not part of the app
 design-references/
 light-dashboard.webp
+Screenshot From *.png
+
+# demo clock: tick counter and the (host-specific) stack it drives
+.demo-clock/
+deploy/demo-clock.env
