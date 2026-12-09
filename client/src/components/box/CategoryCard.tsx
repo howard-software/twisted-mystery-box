@@ -1,6 +1,7 @@
 import { Badge } from "../ui/Badge";
 import type { Category } from "../../lib/api";
-import { describeCategory, formatPercent, formatUsd } from "../../lib/format";
+import { describeCategory, formatEurFromUsd, formatPercent } from "../../lib/format";
+import { useEurPerUsd } from "../../lib/fx";
 
 /**
  * One category, one row: title, what the category is, and the numbers that
@@ -16,6 +17,7 @@ export function CategoryCard({
   onSelect: (category: Category) => void;
 }) {
   const change = category.marketCapChange24h;
+  const eurPerUsd = useEurPerUsd();
 
   return (
     <button
@@ -37,11 +39,11 @@ export function CategoryCard({
       <span className="category-row__metrics">
         <span className="metric">
           <span className="stat__label">market cap</span>
-          <span className="mono">{formatUsd(category.marketCap, { compact: true })}</span>
+          <span className="mono">{formatEurFromUsd(category.marketCap, eurPerUsd, { compact: true })}</span>
         </span>
         <span className="metric">
           <span className="stat__label">24h volume</span>
-          <span className="mono">{formatUsd(category.volume24h, { compact: true })}</span>
+          <span className="mono">{formatEurFromUsd(category.volume24h, eurPerUsd, { compact: true })}</span>
         </span>
         <Badge tone={change === null || change >= 0 ? "up" : "down"}>
           {formatPercent(change)}

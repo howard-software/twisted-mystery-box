@@ -10,7 +10,9 @@ import { BidNotificationBanner } from "../components/marketplace/BidNotification
 import { Button } from "../components/ui/Button";
 import { LoadingBlock } from "../components/ui/Spinner";
 import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
-import { formatSol, formatUsd } from "../lib/format";
+import { formatEur, formatSol } from "../lib/format";
+import { boxValueEur } from "../lib/boxValue";
+import { useEurPerUsd } from "../lib/fx";
 
 type Filter = "all" | "mine";
 
@@ -21,6 +23,7 @@ export function MarketplacePage() {
   const { isAuthenticated } = useSiwsAuth();
   const { config } = useAppConfig();
   const [filter, setFilter] = useState<Filter>("all");
+  const eurPerUsd = useEurPerUsd();
 
   const { notifications, markAllSeen } = useBidNotifications(boxes, account?.address ?? null);
 
@@ -32,17 +35,14 @@ export function MarketplacePage() {
   }, [boxes, filter, account]);
 
   const stats = useMemo(() => {
-    const totalValue = boxes.reduce(
-      (sum, box) => sum + (box.currentValueUsd ?? box.initialValueUsd),
-      0,
-    );
+    const totalValue = boxes.reduce((sum, box) => sum + boxValueEur(box, eurPerUsd), 0);
     const bidVolume = boxes.reduce((sum, box) => sum + Number(box.highestBidLamports), 0);
     return {
       count: boxes.length,
       totalValue,
       bidVolume,
     };
-  }, [boxes]);
+  }, [boxes, eurPerUsd]);
 
   return (
     <div className="stack" style={{ gap: 26 }}>
@@ -69,7 +69,7 @@ export function MarketplacePage() {
               <div className="stat__label">boxes minted</div>
             </div>
             <div className="stat">
-              <div className="stat__value">{formatUsd(stats.totalValue, { compact: true })}</div>
+              <div className="stat__value">{formatEur(stats.totalValue, { compact: true })}</div>
               <div className="stat__label">escrowed value</div>
             </div>
             <div className="stat">

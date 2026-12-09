@@ -6,29 +6,21 @@ const CACHE_TTL_MS = 60_000;
 const cache = new Map<string, { profile: TokenProfile; at: number }>();
 const POPOVER_WIDTH = 344;
 
-const currency = (value: number, code: "EUR" | "USD", compact = false) => {
+/** Euro — every figure in here is euro, down to sub-cent token prices. */
+function money(value: number | null, compact = false): string {
+  if (value == null) return "—";
   // Sub-cent tokens need their significant digits or they read as €0.00.
   const tiny = !compact && value !== 0 && Math.abs(value) < 0.01;
-  return new Intl.NumberFormat(code === "USD" ? "en-US" : "en-IE", {
+  return new Intl.NumberFormat("en-IE", {
     style: "currency",
-    currency: code,
+    currency: "EUR",
     ...(compact ? { notation: "compact" as const } : {}),
     maximumFractionDigits: compact ? 2 : tiny ? 8 : 2,
     minimumFractionDigits: tiny ? 6 : 2,
   }).format(value);
-};
+}
 
 const pct = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
-
-function money(value: number | null, compact = false): string {
-  if (value == null) return "—";
-  return currency(value, "EUR", compact);
-}
-
-function usd(value: number | null): string {
-  if (value == null) return "—";
-  return currency(value, "USD");
-}
 
 function date(iso: string | null): string | null {
   if (!iso) return null;
@@ -213,14 +205,11 @@ export function TokenInfoPopover({
 
               {profile && !loading ? (
                 <>
-                  <div className="info-pop__price">
-                    {money(profile.priceEur)}
-                    <span className="dim"> / {usd(profile.priceUsd)}</span>
-                  </div>
+                  <div className="info-pop__price">{money(profile.priceEur)}</div>
                   <p className="tiny dim">
                     {profile.matchedBy === "symbol"
                       ? "matched by ticker — CoinGecko does not list this exact mint"
-                      : "price in euro, USD beside it"}
+                      : "price in euro, from CoinGecko"}
                   </p>
 
                   <table className="info-table">

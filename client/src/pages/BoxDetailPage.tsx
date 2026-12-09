@@ -27,9 +27,10 @@ import {
   formatDate,
   formatEur,
   formatSol,
-  formatUsd,
   shortenAddress,
 } from "../lib/format";
+import { boxValueEur } from "../lib/boxValue";
+import { useEurPerUsd } from "../lib/fx";
 import { useSolPrice } from "../hooks/useSolPrice";
 
 export function BoxDetailPage() {
@@ -38,6 +39,7 @@ export function BoxDetailPage() {
   const { account } = useWallet();
   const { session } = useSiwsAuth();
   const { price: solPrice } = useSolPrice();
+  const eurPerUsd = useEurPerUsd();
   const { sendInstructions, busy } = useSignAndSendTx();
   const { push } = useToast();
 
@@ -219,7 +221,7 @@ export function BoxDetailPage() {
                 <dt>Funded value</dt>
                 <dd>{formatEur(Number(box.valueUsdCents) / 100)}</dd>
                 <dt>Current value</dt>
-                <dd>{formatUsd(box.currentValueUsd)}</dd>
+                <dd>{formatEur(boxValueEur(box, eurPerUsd))}</dd>
                 <dt>Duration</dt>
                 <dd>{`${Math.round(box.durationSecs / 3600)}h`}</dd>
                 <dt>Started</dt>

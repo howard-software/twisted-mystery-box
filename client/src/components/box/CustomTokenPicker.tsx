@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type TokenSearchResult } from "../../lib/api";
-import { formatUsd, shortenAddress } from "../../lib/format";
+import { formatEurFromUsd, shortenAddress } from "../../lib/format";
+import { useEurPerUsd } from "../../lib/fx";
 import { TokenInfoPopover } from "./TokenInfoPopover";
 
 export interface CustomPick {
@@ -37,6 +38,7 @@ export function CustomTokenPicker({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const eurPerUsd = useEurPerUsd();
 
   const search = useCallback(async (value: string) => {
     const id = ++requestId.current;
@@ -126,7 +128,7 @@ export function CustomTokenPicker({
                     <span style={{ fontWeight: 600 }}>{entry.symbol}</span>
                     <span className="tiny dim">
                       {entry.name} ·{" "}
-                      {entry.priceUsd != null ? formatUsd(entry.priceUsd) : shortenAddress(entry.mint, 4)}
+                      {entry.priceUsd != null ? formatEurFromUsd(entry.priceUsd, eurPerUsd) : shortenAddress(entry.mint, 4)}
                     </span>
                   </span>
                 </span>
@@ -202,7 +204,7 @@ export function CustomTokenPicker({
               </TokenInfoPopover>
               <span className="row" style={{ gap: 10 }}>
                 {token.priceUsd != null ? (
-                  <span className="mono tiny dim">{formatUsd(token.priceUsd)}</span>
+                  <span className="mono tiny dim">{formatEurFromUsd(token.priceUsd, eurPerUsd)}</span>
                 ) : null}
                 <button
                   type="button"

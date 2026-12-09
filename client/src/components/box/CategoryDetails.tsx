@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Category, type CategoryToken } from "../../lib/api";
-import { formatPercent, formatUsd, initials } from "../../lib/format";
+import { formatEurFromUsd, formatPercent, initials } from "../../lib/format";
+import { useEurPerUsd } from "../../lib/fx";
 import { Badge } from "../ui/Badge";
 import { Skeleton } from "../ui/Spinner";
 import { TokenInfoPopover } from "./TokenInfoPopover";
@@ -13,6 +14,7 @@ const INITIAL_TOKENS = 10;
 const ALL_TOKENS = 200;
 
 export function CategoryDetails({ category }: { category: Category }) {
+  const eurPerUsd = useEurPerUsd();
   const [state, setState] = useState<{
     total: number;
     tokens: CategoryToken[];
@@ -117,9 +119,9 @@ export function CategoryDetails({ category }: { category: Category }) {
 
       <dl className="kv">
         <dt>Market cap</dt>
-        <dd>{formatUsd(category.marketCap, { compact: true })}</dd>
+        <dd>{formatEurFromUsd(category.marketCap, eurPerUsd, { compact: true })}</dd>
         <dt>24h volume</dt>
-        <dd>{formatUsd(category.volume24h, { compact: true })}</dd>
+        <dd>{formatEurFromUsd(category.volume24h, eurPerUsd, { compact: true })}</dd>
         <dt>Tradable tokens</dt>
         <dd>{state ? state.total : "…"}</dd>
         <dt>Category id</dt>
@@ -159,7 +161,7 @@ export function CategoryDetails({ category }: { category: Category }) {
                 </TokenInfoPopover>
                 <span className="mono dim tiny" style={{ whiteSpace: "nowrap" }}>
                   {token.priceUsd !== null
-                    ? `$${token.priceUsd < 0.01 ? token.priceUsd.toFixed(6) : token.priceUsd.toFixed(2)}`
+                    ? formatEurFromUsd(token.priceUsd, eurPerUsd)
                     : "—"}
                 </span>
               </div>

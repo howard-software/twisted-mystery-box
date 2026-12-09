@@ -1,9 +1,11 @@
 import { Badge } from "../ui/Badge";
 import type { BoxTokenDto } from "../../lib/api";
-import { formatAmount, formatUsd, initials } from "../../lib/format";
+import { formatAmount, formatEurFromUsd, initials } from "../../lib/format";
+import { useEurPerUsd } from "../../lib/fx";
 
 /** Per-token breakdown of the box, with the unlock bar per token. */
 export function TokenAllocationList({ tokens }: { tokens: BoxTokenDto[] }) {
+  const eurPerUsd = useEurPerUsd();
   if (tokens.length === 0) {
     return <div className="empty">This box holds no tokens.</div>;
   }
@@ -38,9 +40,9 @@ export function TokenAllocationList({ tokens }: { tokens: BoxTokenDto[] }) {
 
             <div className="token-row__amount">
               <div>{formatAmount(token.totalAmount, token.decimals, 3)}</div>
-              <div className="dim tiny">{formatUsd(token.valueUsd)}</div>
+              <div className="dim tiny">{formatEurFromUsd(token.valueUsd, eurPerUsd)}</div>
               {token.priceUsd !== null ? (
-                <Badge tone="up" >${token.priceUsd < 1 ? token.priceUsd.toFixed(4) : token.priceUsd.toFixed(2)}</Badge>
+                <Badge tone="up" >{formatEurFromUsd(token.priceUsd, eurPerUsd)}</Badge>
               ) : null}
             </div>
           </div>

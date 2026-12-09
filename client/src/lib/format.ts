@@ -1,31 +1,43 @@
 /** Presentation helpers — every number in the UI goes through here. */
 
-export function formatUsd(value: number | null | undefined, options: { compact?: boolean } = {}): string {
+/**
+ * Euro — the only money unit the UI reports. `compact` is for headline figures
+ * (market caps) where the digits do not matter.
+ */
+export function formatEur(
+  value: number | null | undefined,
+  options: { compact?: boolean } = {},
+): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   if (options.compact) {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat("en-GB", {
       style: "currency",
-      currency: "USD",
+      currency: "EUR",
       notation: "compact",
       maximumFractionDigits: 1,
     }).format(value);
   }
+  // Sub-euro prices need their significant digits or they read as €0.00.
   const digits = Math.abs(value) >= 1 ? 2 : 6;
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("en-GB", {
     style: "currency",
-    currency: "USD",
+    currency: "EUR",
     maximumFractionDigits: digits,
     minimumFractionDigits: Math.abs(value) >= 1 ? 2 : 0,
   }).format(value);
 }
 
-export function formatEur(value: number | null | undefined): string {
+/**
+ * A dollar figure from the API (CoinGecko quotes token prices in USD) reported
+ * in euro. Callers get `eurPerUsd` from `useEurPerUsd()`.
+ */
+export function formatEurFromUsd(
+  value: number | null | undefined,
+  eurPerUsd: number,
+  options: { compact?: boolean } = {},
+): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 2,
-  }).format(value);
+  return formatEur(value * eurPerUsd, options);
 }
 
 export function formatSol(lamports: bigint | number | string, digits = 4): string {

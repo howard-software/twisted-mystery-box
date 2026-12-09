@@ -2,12 +2,13 @@ import { Badge } from "../ui/Badge";
 import { CardBody, CardFooter, CardHeader, Card } from "../ui/Card";
 import type { BoxDto } from "../../lib/api";
 import { useSolPrice } from "../../hooks/useSolPrice";
+import { boxFundedValueEur, boxValueEur } from "../../lib/boxValue";
+import { useEurPerUsd } from "../../lib/fx";
 import {
   categoryLabel,
   formatDuration,
   formatEur,
   formatSol,
-  formatUsd,
   initials,
   shortenAddress,
   timeAgo,
@@ -16,9 +17,14 @@ import {
 /** Marketplace grid tile. Contents are public, so every box lists its tokens. */
 export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: BoxDto) => void }) {
   const { price: solPrice } = useSolPrice();
-  const value = box.currentValueUsd ?? box.initialValueUsd;
+  const eurPerUsd = useEurPerUsd();
+  const funded = boxFundedValueEur(box);
+  const value = boxValueEur(box, eurPerUsd);
+  const harvested = value < funded - 0.005;
   const label = categoryLabel(box.categoryId);
   const progress = Math.round(box.unlockProgress * 100);
+  // Amber around the half-way mark, red while barely started, green otherwise.
+  const progressTone = progress < 10 ? "down" : progress >= 40 && progress <= 60 ? "warn" : "up";
 
   return (
     <Card
@@ -42,7 +48,7 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
           </span>
         }
         action={
-          <Badge tone="unsealed" dot>
+          <Badge tone={progressTone}>
             {progress}% unlocked
           </Badge>
         }
@@ -51,10 +57,19 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
         <div className="row row--between">
           <div>
             <div className="stat__label">Current value</div>
-            <div className="mono" style={{ fontSize: 22 }}>
-              {formatUsd(value)}
+            <div className="row" style={{ gap: 8, alignItems: "baseline" }}>
+              <span className="mono" style={{ fontSize: 22 }}>
+                {formatEur(value)}
+              </span>
+              {harvested ? (
+                <s className="mono dim" style={{ fontSize: 13 }} title="value when minted">
+                  {formatEur(funded)}
+                </s>
+              ) : null}
             </div>
-            <div className="dim tiny">funded with {formatEur(Number(box.valueUsdCents) / 100)}</div>
+            {harvested ? null : (
+              <div className="dim tiny">funded with {formatEur(funded)}</div>
+            )}
           </div>
           <div style={{ textAlign: "right" }}>
             <div className="stat__label">Duration</div>

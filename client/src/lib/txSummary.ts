@@ -139,14 +139,16 @@ function describeTwistedBox(data: Uint8Array): { label: string; detail?: string 
         reader.offset = 8;
         const categoryId = reader.string();
         const durationSecs = reader.i64();
-        const valueUsdCents = reader.u64();
+        const valueCents = reader.u64();
         const amounts: bigint[] = [];
         const count = reader.u32();
         for (let i = 0; i < count && reader.remaining >= 8; i += 1) amounts.push(reader.u64());
         const days = Number(durationSecs) / 86_400;
         return {
           label: match.label,
-          detail: `${amounts.length} tokens · $${(Number(valueUsdCents) / 100).toFixed(
+          // `value_usd_cents` is named for dollars but the basket builder fills
+          // it with the euro amount the buyer typed.
+          detail: `${amounts.length} tokens · €${(Number(valueCents) / 100).toFixed(
             2,
           )} · locked ${days >= 1 ? `${Number(days.toFixed(days % 1 === 0 ? 0 : 1))} days` : "under a day"}${
             categoryId ? ` · ${categoryId}` : ""

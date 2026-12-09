@@ -5,7 +5,9 @@ import { loadChainSnapshot, type ChainSnapshot } from "../lib/chainInfo";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { LoadingBlock } from "../components/ui/Spinner";
-import { formatSol, formatUsd, shortenAddress, timeAgo } from "../lib/format";
+import { formatEur, formatSol, shortenAddress, timeAgo } from "../lib/format";
+import { boxValueEur } from "../lib/boxValue";
+import { useEurPerUsd } from "../lib/fx";
 
 const REFRESH_MS = 6000;
 
@@ -37,6 +39,7 @@ export function BlockchainPage() {
   );
 
   const programId = config?.programId ?? null;
+  const eurPerUsd = useEurPerUsd();
   // The first render happens before /api/config resolves; without this guard a
   // slow early response can overwrite the later one and blank the tx list.
   const requestId = useRef(0);
@@ -55,10 +58,7 @@ export function BlockchainPage() {
       if (marketplace) {
         setAppStats({
           boxes: marketplace.boxes.length,
-          value: marketplace.boxes.reduce(
-            (sum, box) => sum + (box.currentValueUsd ?? box.initialValueUsd),
-            0,
-          ),
+          value: marketplace.boxes.reduce((sum, box) => sum + boxValueEur(box, eurPerUsd), 0),
           bids: marketplace.boxes.reduce((sum, box) => sum + Number(box.highestBidLamports), 0),
         });
       }
@@ -69,7 +69,7 @@ export function BlockchainPage() {
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [programId]);
+  }, [programId, eurPerUsd]);
 
   useEffect(() => {
     void load();
@@ -198,7 +198,7 @@ export function BlockchainPage() {
                 </div>
                 <div className="row row--between">
                   <span className="dim small">box value</span>
-                  <span className="mono small">{appStats ? formatUsd(appStats.value) : "—"}</span>
+                  <span className="mono small">{appStats ? formatEur(appStats.value) : "—"}</span>
                 </div>
                 <div className="row row--between">
                   <span className="dim small">top bids escrowed</span>

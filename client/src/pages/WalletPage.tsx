@@ -15,10 +15,11 @@ import {
   categoryLabel,
   formatAmount,
   formatEur,
+  formatEurFromUsd,
   formatSol,
-  formatUsd,
   shortenAddress,
 } from "../lib/format";
+import { useEurPerUsd } from "../lib/fx";
 
 const SOURCE_LABEL: Record<NftAsset["source"], string> = {
   metaplex: "Metaplex metadata",
@@ -28,6 +29,7 @@ const SOURCE_LABEL: Record<NftAsset["source"], string> = {
 };
 
 function TokenRow({ token }: { token: TokenAsset }) {
+  const eurPerUsd = useEurPerUsd();
   const ui = Number(formatAmount(token.amount, token.decimals, 6).replace(/,/g, ""));
   const value = token.priceUsd != null ? ui * token.priceUsd : null;
 
@@ -51,7 +53,7 @@ function TokenRow({ token }: { token: TokenAsset }) {
       <span className="stack" style={{ gap: 0, alignItems: "flex-end" }}>
         <span className="mono small">{formatAmount(token.amount, token.decimals, 4)}</span>
         <span className="tiny dim">
-          {value != null ? formatUsd(value) : shortenAddress(token.mint, 4)}
+          {value != null ? formatEurFromUsd(value, eurPerUsd) : shortenAddress(token.mint, 4)}
         </span>
       </span>
     </div>
@@ -120,6 +122,7 @@ function NftCard({ nft }: { nft: NftAsset }) {
 
 export function WalletPage() {
   const { account } = useWallet();
+  const eurPerUsd = useEurPerUsd();
   const [snapshot, setSnapshot] = useState<WalletSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,7 +242,7 @@ export function WalletPage() {
                 Tokens
               </h2>
               <span className="tiny dim">
-                {tokenValue > 0 ? `≈ ${formatUsd(tokenValue)} priced` : "no priced tokens"}
+                {tokenValue > 0 ? `≈ ${formatEurFromUsd(tokenValue, eurPerUsd)} priced` : "no priced tokens"}
               </span>
             </div>
             {snapshot.tokens.length === 0 ? (
