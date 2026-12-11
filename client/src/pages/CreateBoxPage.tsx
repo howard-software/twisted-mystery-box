@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { generateKeyPairSigner, type Address, type KeyPairSigner } from "@solana/kit";
 import { rpc } from "../lib/solana";
@@ -17,8 +17,11 @@ import {
   type CustomPick,
 } from "../components/box/CustomTokenPicker";
 import { SiwsAuthGate } from "../components/wallet/SiwsAuthGate";
+import { RollStage } from "../components/box/RollStage";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { Icon } from "../components/ui/Icon";
+import { SegmentedIndicator } from "../components/ui/SegmentedIndicator";
 import { Input } from "../components/ui/Input";
 import { Modal } from "../components/ui/Modal";
 import { LoadingBlock } from "../components/ui/Spinner";
@@ -61,6 +64,99 @@ const DURATIONS = [
   { label: "6 months", seconds: 15552000 },
 ];
 
+type StepState = "waiting" | "active" | "done" | "failed";
+interface SignStep {
+  label: string;
+  state: StepState;
+}
+
+/** After the stage closes, each row pops in this much after the one before. */
+const ROW_STAGGER_MS = 90;
+
+/** Sign-and-mint progress: one row per wallet signature, ticked off as they land. */
+function SignSteps({ steps }: { steps: SignStep[] }) {
+  return (
+    <ol className="sign-steps" aria-label="Signing progress">
+      {steps.map((step, index) => (
+        <li key={index} className={`sign-step sign-step--${step.state}`}>
+          <span className="sign-step__mark" aria-hidden>
+            {step.state === "done" ? (
+              <Icon name="check" size={12} strokeWidth={3} />
+            ) : step.state === "failed" ? (
+              "!"
+            ) : (
+              index + 1
+            )}
+          </span>
+          <span className="sign-step__label">{step.label}</span>
+          <span className="sign-step__state tiny">
+            {step.state === "active"
+              ? "waiting for signature…"
+              : step.state === "done"
+                ? "confirmed"
+                : step.state === "failed"
+                  ? "failed"
+                  : ""}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Shown in place of the form once the box NFT is on-chain. */
+function MintedPanel({ name, tokens }: { name: string; tokens: string[] }) {
+  return (
+    <div className="minted" role="status">
+      <div className="minted__burst" aria-hidden>
+        {Array.from({ length: 12 }, (_, index) => (
+          <span key={index} style={{ ["--a" as string]: `${index * 30}deg` }} />
+        ))}
+        <span className="minted__check">
+          <Icon name="check" size={34} strokeWidth={2.6} />
+        </span>
+      </div>
+      <h3>Box minted</h3>
+      <p className="muted">
+        <strong>{name}</strong> is on-chain with {tokens.join(" · ")} inside. Every token now
+        unlocks on its own curve.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A rolled token in the list. The hype happens on the RollStage; once it
+ * closes, the rows pop in one after another and flash lime as they land.
+ */
+function RevealedToken({
+  index,
+  symbol,
+  children,
+  amount,
+}: {
+  index: number;
+  symbol: string;
+  children: ReactNode;
+  amount: ReactNode;
+}) {
+  return (
+    <div
+      className="token-row token-row--reveal token-row--landed"
+      style={{ ["--pop-at" as string]: `${index * ROW_STAGGER_MS}ms` }}
+    >
+      <span className="token-row__avatar" aria-hidden>
+        {symbol.slice(0, 4)}
+      </span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="token-row__symbol">{symbol}</div>
+        {children}
+      </div>
+      <div className="token-row__amount">{amount}</div>
+    </div>
+  );
+}
+
 /**
  * A session the server no longer honours (API restarted with a new per-boot
  * secret, or the JWT expired) turns every authed call into a 401. The raw
@@ -101,6 +197,12 @@ export function CreateBoxPage() {
   const [solPrice, setSolPrice] = useState<{ eur: number; usd: number } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Bumped on every successful roll so the reels replay even if the tokens repeat. */
+  const [rollCount, setRollCount] = useState(0);
+  /** True while the RollStage is showing the freshly rolled tokens. */
+  const [staging, setStaging] = useState(false);
+  const [steps, setSteps] = useState<SignStep[] | null>(null);
+  const [minted, setMinted] = useState<{ nftMint: string; name: string; tokens: string[] } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,6 +290,8 @@ export function CreateBoxPage() {
     setCustomOpen(false);
     setPrepared(null);
     setError(null);
+    setSteps(null);
+    setMinted(null);
   };
 
   const openCustom = () => {
@@ -195,6 +299,8 @@ export function CreateBoxPage() {
     setCustomOpen(true);
     setPrepared(null);
     setError(null);
+    setSteps(null);
+    setMinted(null);
   };
 
   const closeModal = () => {
@@ -202,6 +308,25 @@ export function CreateBoxPage() {
     setCustomOpen(false);
     setPrepared(null);
     setError(null);
+    setSteps(null);
+    setMinted(null);
+    setStaging(false);
+  };
+
+  // When the stage closes, bring the freshly revealed rows into view: they sit
+  // below the form, usually past the fold of the modal.
+  useEffect(() => {
+    if (staging || rollCount === 0) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    document.querySelector(".modal .token-list")?.scrollIntoView({ behavior, block: "center" });
+  }, [staging, rollCount]);
+
+  // The toast waits for the reveal so it does not spoil the result.
+  const finishStage = () => {
+    setStaging(false);
+    if (prepared && prepared.box.source !== "fallback") {
+      push(prepared.box.tokens.map((token) => token.symbol).join(" · "), "success", { title: "Box rolled" });
+    }
   };
 
   const prepare = async () => {
@@ -248,15 +373,17 @@ export function CreateBoxPage() {
         session.token,
       );
       setPrepared(response);
+      setSteps(null);
+      setRollCount((count) => count + 1);
       if (response.box.source === "fallback") {
         push("Market data is rate limited — this box uses the offline token set", "error");
+      }
+      // A rolled box gets the stage; a custom box's tokens were picked by hand,
+      // so there is nothing to reveal and it confirms straight away.
+      if (customOpen) {
+        push(response.box.tokens.map((token) => token.symbol).join(" · "), "success", { title: "Route priced" });
       } else {
-        push(
-          `${customOpen ? "Route priced" : "Box rolled"}: ${response.box.tokens
-            .map((token) => token.symbol)
-            .join(" · ")}`,
-          "success",
-        );
+        setStaging(true);
       }
     } catch (caught) {
       setError(describeFailure(caught, "could not prepare the box"));
@@ -322,27 +449,48 @@ export function CreateBoxPage() {
 
       // 2 — wallet signs and sends every token setup transaction. Each one is
       //     simulated first so a failure names the instruction and its logs.
+      //     The step list mirrors this loop: one row per wallet signature.
       const total = transactions.setup.length + 1;
+      setSteps([
+        ...transactions.setup.map((_, index) => ({
+          label: `Token setup ${index + 1} of ${transactions.setup.length}`,
+          state: "waiting" as StepState,
+        })),
+        { label: "Mint the box NFT", state: "waiting" as StepState },
+      ]);
+      const mark = (index: number, state: StepState) =>
+        setSteps((current) =>
+          current ? current.map((step, at) => (at === index ? { ...step, state } : step)) : current,
+        );
+
       for (const [index, setup] of transactions.setup.entries()) {
+        mark(index, "active");
         await preflight(setup, `Setup ${index + 1}/${transactions.setup.length}`);
         setSigningContext(
           `Setup transaction ${index + 1} of ${total} · ${prepared.box.provider} route`,
         );
         await sendWire(setup);
+        mark(index, "done");
       }
 
       // 3 — the box itself: the backend builds and signs `create_box` for the
       //     mint we generated; we add the mint signature, the wallet adds its
       //     own, and it goes out from here.
+      mark(total - 1, "active");
       const finalized = await api.finalize({ nftMint: prepared.nftMint }, session.token);
       const wire = await addMintSignature(finalized.transaction, nftMint);
       await preflight(wire, "create_box");
       setSigningContext(`Final step ${total} of ${total} · mint the box`);
       await sendWire(wire);
+      mark(total - 1, "done");
 
-      push("Box minted — off to the marketplace", "success");
-      navigate(`/box/${prepared.nftMint}`);
+      const tokens = prepared.box.tokens.map((token) => token.symbol);
+      push(`${boxName.trim()} is on-chain.`, "success", { title: "Box minted" });
+      setMinted({ nftMint: prepared.nftMint, name: boxName.trim(), tokens });
     } catch (caught) {
+      setSteps((current) =>
+        current ? current.map((step) => (step.state === "active" ? { ...step, state: "failed" } : step)) : current,
+      );
       setError(describeFailure(caught, "transaction failed"));
     } finally {
       setSigningContext(null);
@@ -404,37 +552,88 @@ export function CreateBoxPage() {
         title={customOpen ? "Custom box" : active?.name ?? "Create box"}
         size="lg"
         footer={
-          <div className="row row--between" style={{ width: "100%", gap: 12 }}>
-            <Button
-              variant="secondary"
-              onClick={() => void prepare()}
-              loading={preparing}
-              disabled={
-                busy ||
-                (customOpen ? false : prepared ? (prepared.box.rerollsLeft ?? 0) === 0 : false)
-              }
-            >
-              {customOpen
-                ? prepared
-                  ? "Re-price route"
-                  : "Price the route"
-                : prepared
-                  ? (prepared.box.rerollsLeft ?? 0) > 0
-                    ? `Re-roll (${prepared.box.rerollsLeft} left)`
-                    : "Box locked"
-                  : "Roll the box"}
-            </Button>
-            <Button
-              onClick={() => void sign()}
-              loading={busy || preparing}
-              disabled={!isAuthenticated}
-            >
-              Sign & mint
-            </Button>
-          </div>
+          minted ? (
+            <div className="row row--between" style={{ width: "100%", gap: 12 }}>
+              <Button variant="secondary" onClick={closeModal} icon={<Icon name="plus" size={15} />}>
+                Twist another
+              </Button>
+              <Button
+                size="lg"
+                onClick={() => navigate(`/box/${minted.nftMint}`)}
+                icon={<Icon name="arrowRight" size={16} />}
+              >
+                Open your box
+              </Button>
+            </div>
+          ) : prepared ? (
+            // Rolled: signing is the next step, so it takes the lime button.
+            <div className="row row--between" style={{ width: "100%", gap: 12 }}>
+              <Button
+                variant="secondary"
+                onClick={() => void prepare()}
+                disabled={
+                  busy || preparing || (!customOpen && (prepared.box.rerollsLeft ?? 0) === 0)
+                }
+                aria-busy={preparing}
+                icon={<Icon name="dice" size={15} className={preparing ? "icon--rolling" : ""} />}
+              >
+                {customOpen
+                  ? preparing
+                    ? "Pricing…"
+                    : "Re-price route"
+                  : preparing
+                    ? "Rolling…"
+                    : (prepared.box.rerollsLeft ?? 0) > 0
+                      ? `Re-roll · ${prepared.box.rerollsLeft} left`
+                      : "Box locked"}
+              </Button>
+              <Button
+                size="lg"
+                onClick={() => void sign()}
+                loading={busy || (preparing && Boolean(steps))}
+                disabled={!isAuthenticated || preparing}
+                icon={<Icon name="pen" size={16} />}
+              >
+                Sign &amp; mint
+              </Button>
+            </div>
+          ) : (
+            // Nothing rolled yet: the roll is the one thing to do.
+            <div className="row row--between" style={{ width: "100%", gap: 12 }}>
+              <span className="small dim">
+                {customOpen
+                  ? "Price the route to see exactly what each token costs."
+                  : "Roll to see which tokens land in your box. You can re-roll before signing."}
+              </span>
+              <Button
+                size="lg"
+                className="btn--roll"
+                onClick={() => void prepare()}
+                disabled={busy || preparing}
+                aria-busy={preparing}
+                icon={
+                  <Icon
+                    name={customOpen ? "sparkle" : "dice"}
+                    size={18}
+                    className={preparing ? "icon--rolling" : ""}
+                  />
+                }
+              >
+                {customOpen
+                  ? preparing
+                    ? "Pricing…"
+                    : "Price the route"
+                  : preparing
+                    ? "Rolling…"
+                    : "Roll the box"}
+              </Button>
+            </div>
+          )
         }
       >
-        {active || customOpen ? (
+        {minted ? (
+          <MintedPanel name={minted.name} tokens={minted.tokens} />
+        ) : active || customOpen ? (
           <div className="stack" style={{ gap: 20 }}>
             {customOpen ? (
               <CustomTokenPicker
@@ -500,6 +699,7 @@ export function CreateBoxPage() {
                 <span className="field__hint">twisted unlock, different for every token</span>
               </span>
               <div className="segmented" role="group" aria-label="Vesting duration">
+                <SegmentedIndicator />
                 {DURATIONS.map((option) => (
                   <button
                     key={option.seconds}
@@ -523,6 +723,7 @@ export function CreateBoxPage() {
                 <span className="field__hint">how the tokens are picked</span>
               </span>
               <div className="segmented" role="group" aria-label="Box selection">
+                <SegmentedIndicator />
                 {strategies.map((option) => (
                   <button
                     key={option.id}
@@ -562,34 +763,30 @@ export function CreateBoxPage() {
                     {formatEur(Number(prepared.box.valueUsdCents) / 100)}
                   </Badge>
                 </div>
-                <div className="token-list">
-                  {prepared.box.tokens.map((token) => (
-                    <div className="token-row token-row--clickable" key={token.mint}>
-                      <TokenInfoPopover
-                        mint={token.mint}
-                        symbol={token.symbol}
-                        className="token-row__trigger"
-                      >
-                        <span className="token-row__avatar" aria-hidden>
-                          {token.symbol.slice(0, 4)}
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="token-row__symbol">{token.symbol}</div>
-                          <div className="token-row__bar">
-                            <span style={{ width: `${token.weightBps / 100}%` }} />
-                          </div>
-                          <div className="dim tiny" style={{ marginTop: 5 }}>
-                            {formatAmount(token.amount, token.decimals, 4)} ·{" "}
-                            {(token.weightBps / 100).toFixed(0)}% weight
-                          </div>
-                        </div>
-                      </TokenInfoPopover>
-                      <div className="token-row__amount">
-                        {formatEur(
-                          (Number(token.inputLamports) / 1e9) * prepared.box.solPriceEur,
-                        )}
+                {staging ? (
+                  <RollStage key={rollCount} tokens={prepared.box.tokens} onDone={finishStage} />
+                ) : null}
+                <div className="token-list" hidden={staging}>
+                  {staging ? null : prepared.box.tokens.map((token, index) => (
+                    <RevealedToken
+                      key={`${rollCount}-${token.mint}`}
+                      index={index}
+                      symbol={token.symbol}
+                      amount={formatEur((Number(token.inputLamports) / 1e9) * prepared.box.solPriceEur)}
+                    >
+                      <div className="token-row__bar">
+                        <span style={{ width: `${token.weightBps / 100}%` }} />
                       </div>
-                    </div>
+                      <div className="row row--between dim tiny" style={{ marginTop: 5 }}>
+                        <span>
+                          {formatAmount(token.amount, token.decimals, 4)} ·{" "}
+                          {(token.weightBps / 100).toFixed(0)}% weight
+                        </span>
+                        <TokenInfoPopover mint={token.mint} symbol={token.symbol} className="link-button">
+                          details
+                        </TokenInfoPopover>
+                      </div>
+                    </RevealedToken>
                   ))}
                 </div>
               </div>
@@ -601,6 +798,8 @@ export function CreateBoxPage() {
                 amount or wait for the window to reopen.
               </p>
             ) : null}
+
+            {steps ? <SignSteps steps={steps} /> : null}
 
             {error ? (
               <p className="small" style={{ color: "var(--red)" }}>

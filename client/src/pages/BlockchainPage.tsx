@@ -96,7 +96,7 @@ export function BlockchainPage() {
         </div>
         <div className="row" style={{ gap: 8 }}>
           {snapshot ? (
-            <Badge tone={snapshot.health === "ok" ? "unsealed" : undefined} dot>
+            <Badge tone={snapshot.health === "ok" ? "unsealed" : undefined}>
               {snapshot.health ?? "unknown"}
             </Badge>
           ) : null}

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 320" width="440" height="320">
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="10"/></filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d120f"/><stop offset="1" stop-color="#070908"/></linearGradient>
+    <linearGradient id="metal-g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a312d"/><stop offset="0.5" stop-color="#171c19"/><stop offset="1" stop-color="#0d100e"/>
+    </linearGradient>
+    <linearGradient id="side-g" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#121613"/><stop offset="1" stop-color="#080a09"/>
+    </linearGradient>
+    <linearGradient id="top-g" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#323a35"/><stop offset="1" stop-color="#1b201d"/>
+    </linearGradient>
+    <linearGradient id="bracket-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d4641"/><stop offset="1" stop-color="#1a1f1c"/>
+    </linearGradient>
+    <radialGradient id="halo-g" cx="0.5" cy="0.55" r="0.6">
+      <stop offset="0" stop-color="#3fd08a" stop-opacity="0.32"/><stop offset="0.55" stop-color="#3fd08a" stop-opacity="0.06"/><stop offset="1" stop-color="#3fd08a" stop-opacity="0"/>
+    </radialGradient></defs>
+  <ellipse cx="240" cy="190" rx="200" ry="130" fill="url(#halo-g)"/>
+  
+  <ellipse cx="120" cy="186" rx="75" ry="12" fill="#0b0f0c" stroke="#1f2a23" stroke-width="2"/>
+  <rect x="45" y="172" width="150" height="14" fill="#101612"/>
+  <ellipse cx="120" cy="172" rx="75" ry="12" fill="#18211b" stroke="#3fd08a" stroke-opacity="0.35" stroke-width="2"/>
+  
+  <g>
+    <ellipse cx="116" cy="175.72" rx="73.036" ry="8.68" fill="#3fd08a" opacity="0.18" filter="url(#soft)"/>
+    <!-- side face -->
+    <polygon points="174.9,83.96000000000001 191.02,75.09400000000001 191.02,163.134 174.9,172" fill="url(#side-g)"/>
+    <!-- lid top -->
+    <polygon points="57.1,83.96000000000001 73.22,75.09400000000001 191.02,75.09400000000001 174.9,83.96000000000001" fill="url(#top-g)"/>
+    <!-- lid front -->
+    <rect x="57.1" y="83.96000000000001" width="117.8" height="31" rx="4.96" fill="url(#metal-g)" stroke="#2c3430" stroke-width="1.24"/>
+    <!-- body -->
+    <rect x="57.1" y="114.96000000000001" width="117.8" height="57.04" rx="4.96" fill="url(#metal-g)" stroke="#2c3430" stroke-width="1.24"/>
+    <!-- glowing seam -->
+    <rect x="60.82" y="113.10000000000001" width="110.36" height="3.7199999999999998" rx="1.8599999999999999" fill="#3fd08a" filter="url(#glow)"/>
+    <!-- corner brackets -->
+    <rect x="57.1" y="83.96000000000001" width="16.12" height="88.03999999999999" rx="4.34" fill="url(#bracket-g)" opacity="0.95"/><rect x="158.78" y="83.96000000000001" width="16.12" height="88.03999999999999" rx="4.34" fill="url(#bracket-g)" opacity="0.95"/>
+    <!-- accent strips -->
+    <rect x="79.42" y="160.84" width="73.16" height="2.48" rx="1.24" fill="#3fd08a" opacity="0.75" filter="url(#glow)"/>
+    <rect x="79.42" y="91.4" width="73.16" height="1.8599999999999999" rx="0.9299999999999999" fill="#3fd08a" opacity="0.45"/>
+    <!-- emblem plate -->
+    <rect x="97.4" y="123.64000000000001" width="37.2" height="33.48" rx="6.2" fill="#0c100e" stroke="#3fd08a" stroke-opacity="0.55" stroke-width="1.24"/>
+    <g transform="translate(116 140.38) scale(0.62) translate(-116 -140.38)"><g transform="translate(116 140.38) skewX(-18) translate(-116 -140.38)"><rect x="102" y="127.38" width="6" height="26" rx="2" fill="#3fd08a" filter="url(#glow)"/><rect x="112" y="127.38" width="6" height="26" rx="2" fill="#3fd08a" filter="url(#glow)"/><rect x="122" y="127.38" width="6" height="26" rx="2" fill="#3fd08a" filter="url(#glow)"/></g></g>
+  </g>
+  
+  <ellipse cx="345" cy="174" rx="70" ry="12" fill="#0b0f0c" stroke="#1f2a23" stroke-width="2"/>
+  <rect x="275" y="160" width="140" height="14" fill="#101612"/>
+  <ellipse cx="345" cy="160" rx="70" ry="12" fill="#18211b" stroke="#3fd08a" stroke-opacity="0.35" stroke-width="2"/>
+  
+  <g>
+    <ellipse cx="341" cy="163.48" rx="68.324" ry="8.12" fill="#3fd08a" opacity="0.18" filter="url(#soft)"/>
+    <!-- side face -->
+    <polygon points="396.09999999999997,77.64 411.17999999999995,69.346 411.17999999999995,151.706 396.09999999999997,160" fill="url(#side-g)"/>
+    <!-- lid top -->
+    <polygon points="285.9,77.64 300.97999999999996,69.346 411.17999999999995,69.346 396.09999999999997,77.64" fill="url(#top-g)"/>
+    <!-- lid front -->
+    <rect x="285.9" y="77.64" width="110.19999999999999" height="28.999999999999996" rx="4.64" fill="url(#metal-g)" stroke="#2c3430" stroke-width="1.16"/>
+    <!-- body -->
+    <rect x="285.9" y="106.64" width="110.19999999999999" height="53.36" rx="4.64" fill="url(#metal-g)" stroke="#2c3430" stroke-width="1.16"/>
+    <!-- glowing seam -->
+    <rect x="289.38" y="104.9" width="103.24" height="3.4799999999999995" rx="1.7399999999999998" fill="#3fd08a" filter="url(#glow)"/>
+    <!-- corner brackets -->
+    <rect x="285.9" y="77.64" width="15.079999999999998" height="82.36" rx="4.06" fill="url(#bracket-g)" opacity="0.95"/><rect x="381.02" y="77.64" width="15.079999999999998" height="82.36" rx="4.06" fill="url(#bracket-g)" opacity="0.95"/>
+    <!-- accent strips -->
+    <rect x="306.78" y="149.56" width="68.44" height="2.32" rx="1.16" fill="#3fd08a" opacity="0.75" filter="url(#glow)"/>
+    <rect x="306.78" y="84.6" width="68.44" height="1.7399999999999998" rx="0.8699999999999999" fill="#3fd08a" opacity="0.45"/>
+    <!-- emblem plate -->
+    <rect x="323.6" y="114.76" width="34.8" height="31.319999999999997" rx="5.8" fill="#0c100e" stroke="#3fd08a" stroke-opacity="0.55" stroke-width="1.16"/>
+    <g transform="translate(341 130.42) scale(0.58) translate(-341 -130.42)"><circle cx="341" cy="130.42" r="15" fill="none" stroke="#3fd08a" stroke-width="5" filter="url(#glow)"/></g>
+  </g>
+  
+  <ellipse cx="232" cy="276" rx="105" ry="12" fill="#0b0f0c" stroke="#1f2a23" stroke-width="2"/>
+  <rect x="127" y="262" width="210" height="14" fill="#101612"/>
+  <ellipse cx="232" cy="262" rx="105" ry="12" fill="#18211b" stroke="#3fd08a" stroke-opacity="0.35" stroke-width="2"/>
+  
+  <g>
+    <ellipse cx="226" cy="267.52" rx="108.376" ry="12.88" fill="#3fd08a" opacity="0.18" filter="url(#soft)"/>
+    <!-- side face -->
+    <polygon points="313.4,131.36 337.32,118.20400000000001 337.32,248.844 313.4,262" fill="url(#side-g)"/>
+    <!-- lid top -->
+    <polygon points="138.6,131.36 162.51999999999998,118.20400000000001 337.32,118.20400000000001 313.4,131.36" fill="url(#top-g)"/>
+    <!-- lid front -->
+    <rect x="138.6" y="131.36" width="174.8" height="46" rx="7.36" fill="url(#metal-g)" stroke="#2c3430" stroke-width="1.84"/>
+    <!-- body -->
+    <rect x="138.6" y="177.36" width="174.8" height="84.64" rx="7.36" fill="url(#metal-g)" stroke="#2c3430" stroke-width="1.84"/>
+    <!-- glowing seam -->
+    <rect x="144.12" y="174.60000000000002" width="163.76000000000002" height="5.5200000000000005" rx="2.7600000000000002" fill="#3fd08a" filter="url(#glow)"/>
+    <!-- corner brackets -->
+    <rect x="138.6" y="131.36" width="23.92" height="130.64" rx="6.44" fill="url(#bracket-g)" opacity="0.95"/><rect x="289.47999999999996" y="131.36" width="23.92" height="130.64" rx="6.44" fill="url(#bracket-g)" opacity="0.95"/>
+    <!-- accent strips -->
+    <rect x="171.72" y="245.44" width="108.56" height="3.68" rx="1.84" fill="#3fd08a" opacity="0.75" filter="url(#glow)"/>
+    <rect x="171.72" y="142.4" width="108.56" height="2.7600000000000002" rx="1.3800000000000001" fill="#3fd08a" opacity="0.45"/>
+    <!-- emblem plate -->
+    <rect x="198.4" y="190.24" width="55.2" height="49.68" rx="9.200000000000001" fill="#0c100e" stroke="#3fd08a" stroke-opacity="0.55" stroke-width="1.84"/>
+    <g transform="translate(226 215.08) scale(0.92) translate(-226 -215.08)"><polygon points="240.7,223.6 226.0,232.1 211.3,223.6 211.3,206.6 226.0,198.1 240.7,206.6" fill="none" stroke="#3fd08a" stroke-width="4" filter="url(#glow)"/></g>
+  </g>
+</svg>

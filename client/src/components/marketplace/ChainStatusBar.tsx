@@ -71,7 +71,7 @@ export function ChainStatusBar() {
         )}
         <div className="row row--wrap" style={{ gap: 10 }}>
           <span className="small muted">{UTC_DATE.format(at)}</span>
-          {error ? <Badge tone="warn">clock unavailable</Badge> : <Badge tone={state.tone} dot>{state.label}</Badge>}
+          {error ? <Badge tone="warn">clock unavailable</Badge> : <Badge tone={state.tone}>{state.label}</Badge>}
         </div>
       </div>
 

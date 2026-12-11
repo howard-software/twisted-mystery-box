@@ -112,7 +112,7 @@ export function CategoryDetails({ category }: { category: Category }) {
         {state?.source === "fallback" || category.source === "fallback" ? (
           <Badge tone="warn">offline data</Badge>
         ) : (
-          <Badge tone="unsealed" dot>
+          <Badge tone="unsealed">
             live data
           </Badge>
         )}

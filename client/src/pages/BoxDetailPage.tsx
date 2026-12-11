@@ -186,7 +186,7 @@ export function BoxDetailPage() {
               title={isOwner ? "Owner actions" : "Box status"}
               subtitle="Harvest releases everything vested since your last claim."
               action={
-                <Badge tone="unsealed" dot>
+                <Badge tone="unsealed">
                   twisted unlock
                 </Badge>
               }

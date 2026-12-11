@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 360" width="520" height="360">
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="10"/></filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d120f"/><stop offset="1" stop-color="#070908"/></linearGradient>
+    <linearGradient id="metal-h" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a312d"/><stop offset="0.5" stop-color="#171c19"/><stop offset="1" stop-color="#0d100e"/>
+    </linearGradient>
+    <linearGradient id="side-h" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#121613"/><stop offset="1" stop-color="#080a09"/>
+    </linearGradient>
+    <linearGradient id="top-h" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#323a35"/><stop offset="1" stop-color="#1b201d"/>
+    </linearGradient>
+    <linearGradient id="bracket-h" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d4641"/><stop offset="1" stop-color="#1a1f1c"/>
+    </linearGradient>
+    <radialGradient id="halo-h" cx="0.5" cy="0.55" r="0.6">
+      <stop offset="0" stop-color="#c5f24a" stop-opacity="0.32"/><stop offset="0.55" stop-color="#c5f24a" stop-opacity="0.06"/><stop offset="1" stop-color="#c5f24a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="beam" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    <radialGradient id="coin" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#fff3b8"/><stop offset="0.55" stop-color="#e2b23c"/><stop offset="1" stop-color="#a87a1c"/></radialGradient>
+    <linearGradient id="inside" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c5f24a" stop-opacity="0.95"/><stop offset="1" stop-color="#c5f24a" stop-opacity="0.2"/></linearGradient>
+  </defs>
+  <rect width="520" height="360" fill="none"/>
+  <ellipse cx="260" cy="200" rx="220" ry="150" fill="url(#halo-h)"/>
+  <!-- light beam -->
+  <polygon points="170,210 350,210 420,20 100,20" fill="#c5f24a" opacity="0.22" filter="url(#beam)"/>
+  <!-- open lid, tilted back -->
+  <g transform="rotate(-14 260 170)">
+    <rect x="160" y="96" width="210" height="62" rx="10" fill="url(#metal-h)" stroke="#2c3430" stroke-width="2"/>
+    <rect x="166" y="150" width="198" height="7" rx="3" fill="#c5f24a" filter="url(#glow)"/>
+    <rect x="160" y="96" width="28" height="62" rx="8" fill="url(#bracket-h)"/>
+    <rect x="342" y="96" width="28" height="62" rx="8" fill="url(#bracket-h)"/>
+    <rect x="205" y="112" width="120" height="4" rx="2" fill="#c5f24a" opacity="0.6"/>
+  </g>
+  <!-- glowing interior -->
+  <polygon points="158,212 362,212 384,196 180,196" fill="url(#inside)" filter="url(#glow)"/>
+  
+  <g filter="url(#glow-soft)">
+    <circle cx="205" cy="150" r="34" fill="url(#coin)" stroke="#f6e7a8" stroke-width="3"/>
+    <circle cx="205" cy="150" r="25" fill="none" stroke="#8a6a1c" stroke-width="2" opacity="0.6"/>
+    <text x="205" y="160.88" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="32.3" fill="#6b4f0f">B</text>
+  </g>
+  
+  <g filter="url(#glow-soft)">
+    <circle cx="268" cy="128" r="38" fill="url(#coin)" stroke="#f6e7a8" stroke-width="3"/>
+    <circle cx="268" cy="128" r="29" fill="none" stroke="#8a6a1c" stroke-width="2" opacity="0.6"/>
+    <text x="268" y="140.16" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="36.1" fill="#6b4f0f">Ξ</text>
+  </g>
+  
+  <g filter="url(#glow-soft)">
+    <circle cx="330" cy="156" r="32" fill="url(#coin)" stroke="#f6e7a8" stroke-width="3"/>
+    <circle cx="330" cy="156" r="23" fill="none" stroke="#8a6a1c" stroke-width="2" opacity="0.6"/>
+    <text x="330" y="166.24" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="30.4" fill="#6b4f0f">S</text>
+  </g>
+  <!-- body -->
+  <polygon points="362,212 388,198 388,292 362,306" fill="url(#side-h)"/>
+  <rect x="150" y="210" width="214" height="98" rx="10" fill="url(#metal-h)" stroke="#2c3430" stroke-width="2"/>
+  <rect x="156" y="207" width="202" height="7" rx="3" fill="#c5f24a" filter="url(#glow)"/>
+  <rect x="150" y="210" width="30" height="98" rx="8" fill="url(#bracket-h)"/>
+  <rect x="334" y="210" width="30" height="98" rx="8" fill="url(#bracket-h)"/>
+  <rect x="190" y="286" width="134" height="4" rx="2" fill="#c5f24a" opacity="0.8" filter="url(#glow)"/>
+  <rect x="227" y="228" width="60" height="50" rx="10" fill="#0c100e" stroke="#c5f24a" stroke-opacity="0.6" stroke-width="2"/>
+  <polygon points="271.7,261.5 257.0,270.0 242.3,261.5 242.3,244.5 257.0,236.0 271.7,244.5" fill="none" stroke="#c5f24a" stroke-width="4" filter="url(#glow)"/>
+  <ellipse cx="262" cy="316" rx="150" ry="14" fill="#c5f24a" opacity="0.2" filter="url(#soft)"/>
+</svg>

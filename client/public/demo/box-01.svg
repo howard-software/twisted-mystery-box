@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" width="400" height="260">
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="10"/></filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d120f"/><stop offset="1" stop-color="#070908"/></linearGradient>
+    <linearGradient id="metal-c" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a312d"/><stop offset="0.5" stop-color="#171c19"/><stop offset="1" stop-color="#0d100e"/>
+    </linearGradient>
+    <linearGradient id="side-c" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#121613"/><stop offset="1" stop-color="#080a09"/>
+    </linearGradient>
+    <linearGradient id="top-c" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#323a35"/><stop offset="1" stop-color="#1b201d"/>
+    </linearGradient>
+    <linearGradient id="bracket-c" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d4641"/><stop offset="1" stop-color="#1a1f1c"/>
+    </linearGradient>
+    <radialGradient id="halo-c" cx="0.5" cy="0.55" r="0.6">
+      <stop offset="0" stop-color="#c5f24a" stop-opacity="0.32"/><stop offset="0.55" stop-color="#c5f24a" stop-opacity="0.06"/><stop offset="1" stop-color="#c5f24a" stop-opacity="0"/>
+    </radialGradient></defs>
+  <rect width="400" height="260" fill="url(#bg)"/>
+  <rect width="400" height="260" fill="url(#halo-c)"/>
+  
+  <g>
+    <ellipse cx="190" cy="218" rx="117.8" ry="14" fill="#c5f24a" opacity="0.18" filter="url(#soft)"/>
+    <!-- side face -->
+    <polygon points="285,70 311,55.7 311,197.7 285,212" fill="url(#side-c)"/>
+    <!-- lid top -->
+    <polygon points="95,70 121,55.7 311,55.7 285,70" fill="url(#top-c)"/>
+    <!-- lid front -->
+    <rect x="95" y="70" width="190" height="50" rx="8" fill="url(#metal-c)" stroke="#2c3430" stroke-width="2"/>
+    <!-- body -->
+    <rect x="95" y="120" width="190" height="92" rx="8" fill="url(#metal-c)" stroke="#2c3430" stroke-width="2"/>
+    <!-- glowing seam -->
+    <rect x="101" y="117" width="178" height="6" rx="3" fill="#c5f24a" filter="url(#glow)"/>
+    <!-- corner brackets -->
+    <rect x="95" y="70" width="26" height="142" rx="7" fill="url(#bracket-c)" opacity="0.95"/><rect x="259" y="70" width="26" height="142" rx="7" fill="url(#bracket-c)" opacity="0.95"/>
+    <!-- accent strips -->
+    <rect x="131" y="194" width="118" height="4" rx="2" fill="#c5f24a" opacity="0.75" filter="url(#glow)"/>
+    <rect x="131" y="82" width="118" height="3" rx="1.5" fill="#c5f24a" opacity="0.45"/>
+    <!-- emblem plate -->
+    <rect x="160" y="134" width="60" height="54" rx="10" fill="#0c100e" stroke="#c5f24a" stroke-opacity="0.55" stroke-width="2"/>
+    <g transform="translate(190 161) scale(1) translate(-190 -161)"><polygon points="204.7,169.5 190.0,178.0 175.3,169.5 175.3,152.5 190.0,144.0 204.7,152.5" fill="none" stroke="#c5f24a" stroke-width="4" filter="url(#glow)"/></g>
+  </g>
+</svg>

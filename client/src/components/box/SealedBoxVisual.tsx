@@ -15,7 +15,7 @@ export function SealedBoxVisual({ box }: { box: BoxDto }) {
   return (
     <div className="sealed sealed--unsealed">
       <div className="row" style={{ gap: 8 }}>
-        <Badge tone="unsealed" dot>
+        <Badge tone="unsealed">
           {Math.round(boxVestedFraction(box) * 100)}% unlocked
         </Badge>
         <Badge>{formatDuration(box.durationSecs)}</Badge>
