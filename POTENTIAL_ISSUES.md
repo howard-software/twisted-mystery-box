@@ -121,3 +121,7 @@ When CoinGecko is unreachable (the logs show it falling back), the sentiment str
 ### 4.4 A static build can ship a localhost RPC endpoint (fixed, was high)
 
 A Coolify deploy built `client` with `VITE_RPC_URL` empty, so the bundle fell back to `http://localhost:8899`. Every browser then asked its own machine for the chain: Chrome raised a local-network permission prompt, the app created and server-side funded a wallet, and the wallet page still read `0 SOL` because `loadWalletSnapshot` mapped a failed balance read to `0n`. Three things changed: `client/src/lib/solana.ts` only uses the loopback default when the page itself is loopback and otherwise falls back to this origin's `/rpc`; `readBalance` throws instead of returning zero so the page names the endpoint it could not reach; and `createLocalWallet` re-reads the balance after the airdrop, so "funded" is never claimed without the chain confirming it.
+
+### 4.5 The hosted clock cannot reset its own cycle (low)
+
+On a PaaS the API advances the chain (`DEMO_CLOCK_ENABLED`) but cannot wipe it: a reset needs the one-shot `anchor-deployer` to run again, which needs a docker socket the server does not have. The loop therefore stops at `DEMO_CLOCK_TICKS` and the chain stays at that drift until the stack is redeployed. A scheduled redeploy (Coolify's own scheduler, or an external cron hitting its deploy webhook) would close the loop.

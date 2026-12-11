@@ -90,6 +90,14 @@ services:
       # Nothing is pre-funded on a public demo; the faucet does it on demand.
       TEST_USER_AIRDROP_SOL: "0"
 
+      # The chain clock. A PaaS has no crontab for deploy/demo-tick.sh, so the
+      # API advances the chain itself: one day a minute, 30 advances then stop.
+      # Redeploy the stack to wipe the chain and start a fresh cycle.
+      DEMO_CLOCK_ENABLED: ${DEMO_CLOCK_ENABLED:-true}
+      DEMO_CLOCK_SECONDS: ${DEMO_CLOCK_SECONDS:-86400}
+      DEMO_CLOCK_INTERVAL_MS: ${DEMO_CLOCK_INTERVAL_MS:-60000}
+      DEMO_CLOCK_TICKS: ${DEMO_CLOCK_TICKS:-30}
+
       # The browser is same-origin, but a wallet popup can still send an Origin.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
       # DEMO_HOST is the bare hostname. DEMO_ORIGIN only has to be set when the

@@ -59,6 +59,16 @@ export const config = {
 
   testUserSecret: env("TEST_USER_SECRET", ""),
   testUserAirdropSol: envNumber("TEST_USER_AIRDROP_SOL", 50),
+  /**
+   * Hosted demo clock: move the chain forward on a timer, because a PaaS has no
+   * crontab for `deploy/demo-tick.sh`. Opt-in — a chain that drifts from the
+   * wall clock is only correct on this throwaway validator.
+   */
+  demoClockEnabled: env("DEMO_CLOCK_ENABLED", "false") === "true",
+  demoClockSeconds: envNumber("DEMO_CLOCK_SECONDS", 24 * 60 * 60),
+  demoClockIntervalMs: envNumber("DEMO_CLOCK_INTERVAL_MS", 60 * 1000),
+  /** 0 = never stop; otherwise the loop halts after N advances (script's TICKS). */
+  demoClockTicks: envNumber("DEMO_CLOCK_TICKS", 0),
   /** Opt-in: /api/dev/* can hand out a private key, so anything but "true" is off. */
   devToolsEnabled: env("DEV_TOOLS", "false") === "true",
   /**

@@ -92,6 +92,12 @@ services:
       # The faucet is safe to leave on: it only mints SOL on this validator, and
       # a browser wallet needs it to pay fees. Capped at 10 SOL per call.
       FAUCET_ENABLED: ${FAUCET_ENABLED:-true}
+      # The in-process demo clock (hosted deployments without a crontab). Off by
+      # default here: this stack is driven by deploy/demo-tick.sh on a cron.
+      DEMO_CLOCK_ENABLED: ${DEMO_CLOCK_ENABLED:-false}
+      DEMO_CLOCK_SECONDS: ${DEMO_CLOCK_SECONDS:-86400}
+      DEMO_CLOCK_INTERVAL_MS: ${DEMO_CLOCK_INTERVAL_MS:-60000}
+      DEMO_CLOCK_TICKS: ${DEMO_CLOCK_TICKS:-0}
     ports:
       # Loopback only: /api/dev/signer hands the browser a funded private key.
       - "127.0.0.1:3001:3001"

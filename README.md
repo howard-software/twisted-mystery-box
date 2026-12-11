@@ -215,6 +215,19 @@ systemd timer:
 * * * * * cd /srv/twisted-mystery-box && ./deploy/demo-tick.sh
 ```
 
+**When the platform owns the containers** (Coolify, Railway, Dokku) there is no
+host crontab to install, so the API runs the same loop itself: `DEMO_CLOCK_ENABLED=true`
+makes the server call `surfnet_timeTravel` on a timer — one day of chain time per
+`DEMO_CLOCK_INTERVAL_MS` (default 60000), stopping after `DEMO_CLOCK_TICKS`
+advances (default 30; `0` = never stop). `docker-compose.coolify.yml` turns it on
+with those defaults; nothing is exposed over HTTP, so the cheatcode stays
+unreachable from the browser.
+
+The two halves differ in one way: the script's cap answers by wiping the chain
+and re-running the deployer, which needs a docker socket the API does not have,
+so the hosted clock simply stops when the ticks run out and stays at that drift
+(the footer says so). Redeploying the stack is the reset.
+
 ## The flows
 
 **Creating a box** — the create page lists every CoinGecko category (with search); clicking one

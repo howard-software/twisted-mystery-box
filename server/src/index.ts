@@ -35,6 +35,7 @@ import {
 import { getCachedCategory, loadMarketCache } from "./services/marketCache";
 import { getBox, listBoxes } from "./services/marketplace";
 import { boxArtSvg } from "./services/boxArt";
+import { startDemoClock } from "./services/demoClock";
 
 const app = new Hono();
 
@@ -530,6 +531,7 @@ async function main(): Promise<void> {
   }
 
   void warmCategoryCache();
+  startDemoClock();
 
   console.log(`[boot] api listening on http://${config.host}:${config.port}`);
   Bun.serve({ port: config.port, hostname: config.host, fetch: app.fetch, idleTimeout: 60 });
