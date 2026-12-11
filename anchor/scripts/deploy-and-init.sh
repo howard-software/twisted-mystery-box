@@ -28,16 +28,42 @@ for key in provider.json backend-authority.json; do
 done
 
 mkdir -p target/deploy
+# The .so is compiled for one address, so the keypair has to match it — a fresh
+# keypair under a prebuilt artifact deploys bytecode that refuses every call.
+# The deployer's own volume is the home for it; the repo copy is a laptop
+# convenience and PROGRAM_KEYPAIR_JSON is for a host whose volume starts empty.
+PROGRAM_KEYPAIR="${PROGRAM_KEYPAIR:-target/deploy/${PROGRAM_NAME}-keypair.json}"
 if [ ! -f "$PROGRAM_KEYPAIR" ]; then
-  if [ -f keys/tmb-keypair.json ]; then
+  if [ -n "${PROGRAM_KEYPAIR_JSON:-}" ]; then
+    printf '%s' "$PROGRAM_KEYPAIR_JSON" >"$PROGRAM_KEYPAIR"
+  elif [ -f "$KEY_DIR/program.json" ]; then
+    cp "$KEY_DIR/program.json" "$PROGRAM_KEYPAIR"
+  elif [ -f keys/tmb-keypair.json ]; then
     cp keys/tmb-keypair.json "$PROGRAM_KEYPAIR"
-  else
-    # The image normally creates one at build time (see anchor/Dockerfile).
-    echo "[deploy] no program keypair at $PROGRAM_KEYPAIR and none at keys/tmb-keypair.json" >&2
-    echo "[deploy] rebuild the deployer so it can mint one against declare_id!:" >&2
-    echo "[deploy]   docker compose build anchor-deployer && docker compose up -d" >&2
-    exit 1
   fi
+fi
+
+if [ ! -f "$PROGRAM_KEYPAIR" ]; then
+  echo "[deploy] no program keypair at $PROGRAM_KEYPAIR, $KEY_DIR/program.json or keys/tmb-keypair.json" >&2
+  echo "[deploy] the artifact is compiled for one address; set PROGRAM_KEYPAIR_JSON to the" >&2
+  echo "[deploy] 64-byte keypair it was built with (cat anchor/keys/tmb-keypair.json):" >&2
+  echo "[deploy]   PROGRAM_KEYPAIR_JSON='[1,2,…]'" >&2
+  exit 1
+fi
+
+# Remember it on the volume so a wiped chain and the next deploy reuse this id.
+if [ ! -f "$KEY_DIR/program.json" ]; then
+  cp "$PROGRAM_KEYPAIR" "$KEY_DIR/program.json"
+fi
+
+DECLARED_ID="$(grep -oE 'declare_id!\("[1-9A-HJ-NP-Za-km-z]+"\)' \
+  programs/twisted-mystery-box/src/lib.rs | head -1 | sed -E 's/.*"(.*)".*/\1/')"
+KEYPAIR_ID="$(solana-keygen pubkey "$PROGRAM_KEYPAIR")"
+if [ "$DECLARED_ID" != "$KEYPAIR_ID" ]; then
+  echo "[deploy] the program was compiled for $DECLARED_ID but this keypair is $KEYPAIR_ID" >&2
+  echo "[deploy] deploy the matching keypair, or rebuild the artifact for it:" >&2
+  echo "[deploy]   bash anchor/scripts/build-artifacts.sh" >&2
+  exit 1
 fi
 
 echo "──────────────────────────────────────────────────────────────"

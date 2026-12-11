@@ -106,9 +106,11 @@ The server logs show repeated `SolanaError: JSON-RPC error: Internal JSON-RPC er
 
 ## 4. Build and deploy (found earlier this session)
 
-### 4.1 The program ID isn't pinned (high for deploys)
+### 4.1 The program ID isn't pinned (addressed)
 
-`anchor/keys/tmb-keypair.json` doesn't exist, so a `--no-cache` rebuild generates a new program ID. The last rebuild moved it from `Cnxu1…` to `FEvnZQenT9EPGFjfVuQRfYcXLoEc8t2KC6HqGj15wi9a`. Boxes created under the old ID disappear from the marketplace, because the indexer only queries the current ID.
+`anchor/keys/tmb-keypair.json` doesn't exist in a fresh clone, so the old build stage generated a keypair and rewrote `declare_id!` inside the image — every rebuild produced a new program address (the last one moved from `Cnxu1…` to `FEvnZQenT9EPGFjfVuQRfYcXLoEc8t2KC6HqGj15wi9a`, and the live Coolify deployment reports `55i8zs…`, neither of which matches the repo's `9vSvZpgxyPmox8WnyKYSD9GneWqt7HtgEx28hAtdPLjU`). Boxes created under a previous ID disappear from the marketplace, because the indexer only queries the current one.
+
+Now the address is pinned by the committed artifact: `anchor/artifacts/manifest.json` records the program ID it was built for, the `prebuilt` stage refuses a checkout whose `declare_id!` disagrees, and the deployer refuses a keypair for a different address. The first deploy with a prebuilt artifact therefore moves the address once, to `9vSv…` (the ID the repo declares), and it stays there as long as the artifact and keypair do.
 
 ### 4.2 The Anchor image accepts an empty build (medium)
 

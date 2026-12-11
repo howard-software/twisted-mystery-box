@@ -6,6 +6,9 @@ node_modules/
 anchor/target/
 anchor/.anchor/
 anchor/Cargo.lock.bak
+# note: anchor/artifacts/ (the compiled program the deploy path ships) is NOT
+# ignored — it is what a PaaS deploys instead of spending minutes on `anchor
+# build` per push. See anchor/Dockerfile target `prebuilt`.
 
 # generated local keys. `tmb-keypair.json` pins the program id but is a real
 # ed25519 secret, so it stays on your machine and out of the repo: the deploy

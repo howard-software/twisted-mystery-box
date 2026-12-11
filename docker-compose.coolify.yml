@@ -48,6 +48,9 @@ services:
     build:
       context: .
       dockerfile: anchor/Dockerfile
+      # Deploy the committed artifact instead of compiling Rust on every push.
+      # `anchor/scripts/build-artifacts.sh` is the (local) step that produces it.
+      target: prebuilt
     depends_on:
       surfpool:
         condition: service_healthy
@@ -59,6 +62,11 @@ services:
       KEY_DIR: /keys
       PROVIDER_SEED: ${PROVIDER_SEED:-}
       BACKEND_AUTHORITY_SEED: ${BACKEND_AUTHORITY_SEED:-}
+      # The .so is compiled for one program address, so the deployer needs the
+      # matching keypair. On a volume that already has /keys/program.json this
+      # is unused; set it once (paste `cat anchor/keys/tmb-keypair.json`) when
+      # the host's keys volume is empty.
+      PROGRAM_KEYPAIR_JSON: ${PROGRAM_KEYPAIR_JSON:-}
     volumes:
       - shared:/shared
       - keys:/keys

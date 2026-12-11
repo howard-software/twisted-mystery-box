@@ -1,0 +1,936 @@
+{
+  "address": "9vSvZpgxyPmox8WnyKYSD9GneWqt7HtgEx28hAtdPLjU",
+  "metadata": {
+    "name": "twisted_mystery_box",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Twisted Mystery Box — gamified token streaming and NFT marketplace"
+  },
+  "instructions": [
+    {
+      "name": "accept_bid",
+      "docs": [
+        "Seller accepts a bid: NFT moves to the bidder, escrowed SOL to the",
+        "seller, `BidState` closes back to the bidder."
+      ],
+      "discriminator": [
+        196,
+        191,
+        1,
+        229,
+        144,
+        172,
+        122,
+        227
+      ],
+      "accounts": [
+        {
+          "name": "seller",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "box_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bid_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              },
+              {
+                "kind": "account",
+                "path": "bidder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bidder",
+          "writable": true
+        },
+        {
+          "name": "nft_mint",
+          "writable": true
+        },
+        {
+          "name": "nft_account",
+          "writable": true
+        },
+        {
+          "name": "bidder_nft_ata",
+          "writable": true
+        },
+        {
+          "name": "nft_token_program",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_bid",
+      "docs": [
+        "Bidder withdraws: escrow and rent both return to the bidder on close."
+      ],
+      "discriminator": [
+        40,
+        243,
+        190,
+        217,
+        208,
+        253,
+        86,
+        206
+      ],
+      "accounts": [
+        {
+          "name": "bidder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "box_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bid_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              },
+              {
+                "kind": "account",
+                "path": "bidder"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "claim_vested",
+      "docs": [
+        "Releases everything each token has vested since the previous claim.",
+        "Remaining accounts: `[mint, vault_ata, owner_ata]` triples."
+      ],
+      "discriminator": [
+        208,
+        190,
+        166,
+        114,
+        203,
+        225,
+        140,
+        208
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "box_state"
+          ]
+        },
+        {
+          "name": "box_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_box",
+      "docs": [
+        "Co-signed by the user (payer) and the backend authority.",
+        "",
+        "The caller is expected to have already produced the token box (e.g.",
+        "via the Jupiter swap in the same transaction), so this instruction only",
+        "mints the Mystery Box NFT and escrows the box into vault ATAs owned",
+        "by the `BoxState` PDA.",
+        "",
+        "Remaining accounts: `[mint, user_ata, vault_ata]` triples, one per entry",
+        "of `amounts`, in the same order."
+      ],
+      "discriminator": [
+        108,
+        200,
+        91,
+        3,
+        44,
+        99,
+        31,
+        27
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "backend_authority",
+          "signer": true
+        },
+        {
+          "name": "nft_mint",
+          "writable": true
+        },
+        {
+          "name": "box_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "nft_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_ata",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "nft_token_program",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "rent",
+          "address": "SysvarRent111111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "category_id",
+          "type": "string"
+        },
+        {
+          "name": "duration_secs",
+          "type": "i64"
+        },
+        {
+          "name": "value_usd_cents",
+          "type": "u64"
+        },
+        {
+          "name": "seed",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "amounts",
+          "type": {
+            "vec": "u64"
+          }
+        },
+        {
+          "name": "weights",
+          "type": {
+            "vec": "u16"
+          }
+        }
+      ]
+    },
+    {
+      "name": "initialize_config",
+      "docs": [
+        "One-time program bootstrap: records who may co-sign box creation and",
+        "fulfil VRF randomness."
+      ],
+      "discriminator": [
+        208,
+        127,
+        21,
+        1,
+        194,
+        190,
+        196,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "backend_authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "place_bid",
+      "docs": [
+        "Escrows `amount_lamports` of SOL inside the bidder's `BidState` PDA.",
+        "Placing a bid again replaces the previous offer (topping up or",
+        "refunding the difference)."
+      ],
+      "discriminator": [
+        238,
+        77,
+        148,
+        91,
+        200,
+        151,
+        92,
+        146
+      ],
+      "accounts": [
+        {
+          "name": "bidder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "box_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bid_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "box_state.nft_mint",
+                "account": "BoxState"
+              },
+              {
+                "kind": "account",
+                "path": "bidder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount_lamports",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "BidState",
+      "discriminator": [
+        155,
+        197,
+        5,
+        97,
+        189,
+        60,
+        8,
+        183
+      ]
+    },
+    {
+      "name": "BoxState",
+      "discriminator": [
+        103,
+        153,
+        190,
+        230,
+        226,
+        85,
+        160,
+        203
+      ]
+    },
+    {
+      "name": "GlobalConfig",
+      "discriminator": [
+        149,
+        8,
+        156,
+        202,
+        160,
+        252,
+        176,
+        217
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BidAccepted",
+      "discriminator": [
+        19,
+        140,
+        36,
+        175,
+        195,
+        5,
+        55,
+        193
+      ]
+    },
+    {
+      "name": "BidPlaced",
+      "discriminator": [
+        135,
+        53,
+        176,
+        83,
+        193,
+        69,
+        108,
+        61
+      ]
+    },
+    {
+      "name": "BoxCreated",
+      "discriminator": [
+        109,
+        164,
+        8,
+        99,
+        246,
+        103,
+        141,
+        0
+      ]
+    },
+    {
+      "name": "Claimed",
+      "discriminator": [
+        217,
+        192,
+        123,
+        72,
+        108,
+        150,
+        248,
+        33
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "UnauthorizedBackend",
+      "msg": "Only the configured backend authority may co-sign this instruction"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidCategory",
+      "msg": "Category id must be between 1 and 32 bytes"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidDuration",
+      "msg": "Duration is outside the allowed range"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidTokenCount",
+      "msg": "A box must contain between 3 and 4 tokens"
+    },
+    {
+      "code": 6004,
+      "name": "InvalidRemainingAccounts",
+      "msg": "Remaining accounts must be [mint, user_ata, vault_ata] triples"
+    },
+    {
+      "code": 6005,
+      "name": "ZeroAmount",
+      "msg": "Token amount must be greater than zero"
+    },
+    {
+      "code": 6006,
+      "name": "InvalidVault",
+      "msg": "Vault account does not belong to this box"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidVaultAddress",
+      "msg": "Vault account is not the associated token account of the box PDA"
+    },
+    {
+      "code": 6008,
+      "name": "MintMismatch",
+      "msg": "Token mint does not match the box vault"
+    },
+    {
+      "code": 6009,
+      "name": "NothingToClaim",
+      "msg": "Nothing has vested since the last claim"
+    },
+    {
+      "code": 6010,
+      "name": "UnauthorizedOwner",
+      "msg": "Only the box owner may do that"
+    },
+    {
+      "code": 6011,
+      "name": "NotBoxHolder",
+      "msg": "The caller holds no Mystery Box NFT for this box"
+    },
+    {
+      "code": 6012,
+      "name": "EmptyBid",
+      "msg": "Bid amount must be greater than zero"
+    },
+    {
+      "code": 6013,
+      "name": "SelfBid",
+      "msg": "You cannot bid on your own box"
+    },
+    {
+      "code": 6014,
+      "name": "BidNotFound",
+      "msg": "No bid exists for this bidder"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidBid",
+      "msg": "Bid is no longer the highest / escrow is inconsistent"
+    },
+    {
+      "code": 6016,
+      "name": "Overflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6017,
+      "name": "InvalidMetadata",
+      "msg": "Metadata name or symbol is invalid"
+    }
+  ],
+  "types": [
+    {
+      "name": "BidAccepted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "nft_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "seller",
+            "type": "pubkey"
+          },
+          {
+            "name": "bidder",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount_lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BidPlaced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "nft_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "bidder",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount_lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BidState",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bidder",
+            "type": "pubkey"
+          },
+          {
+            "name": "nft_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount_lamports",
+            "docs": [
+              "SOL escrowed directly in this PDA on top of its rent-exempt minimum."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "created_slot",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BoxCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "nft_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "category_id",
+            "type": "string"
+          },
+          {
+            "name": "duration_secs",
+            "type": "i64"
+          },
+          {
+            "name": "value_usd_cents",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BoxState",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "docs": [
+              "Current NFT holder. Moves with the NFT on `accept_bid`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "nft_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "category_id",
+            "docs": [
+              "CoinGecko category the tokens were drawn from."
+            ],
+            "type": "string"
+          },
+          {
+            "name": "duration_secs",
+            "type": "i64"
+          },
+          {
+            "name": "value_usd_cents",
+            "docs": [
+              "Value at mint time, so the marketplace can price a box without",
+              "revealing their composition."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "start_ts",
+            "docs": [
+              "Creation timestamp. The unlock window runs from this instant."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "seed",
+            "docs": [
+              "Seed the per-token vesting schedules derive from (see `curves`). Rolled",
+              "by the backend when it prices the box, fixed for the box's lifetime."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "tokens",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "BoxToken"
+                }
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BoxToken",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "total_amount",
+            "type": "u64"
+          },
+          {
+            "name": "claimed_amount",
+            "type": "u64"
+          },
+          {
+            "name": "weight_bps",
+            "docs": [
+              "Share of the box this token was bought with, in basis points (1/10 000).",
+              "Recorded so the artwork and any client can size it without prices."
+            ],
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Claimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "nft_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "token_index",
+            "type": "u8"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GlobalConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "backend_authority",
+            "docs": [
+              "Co-signs every `create_box` and fulfils unseal randomness."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}
