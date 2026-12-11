@@ -162,6 +162,21 @@ Differences from a laptop deployment:
   app comes back with zero boxes.
 * **`DEMO_HOST` must match the domain**, or SIWS challenges and CORS will reject the
   browser.
+* **The demo needs HTTPS**, not for looks: browsers only expose `crypto.subtle` in a secure
+  context, and the in-browser wallet is ed25519 through WebCrypto. On `http://` the connect
+  modal says so instead of throwing `cannot read properties of undefined (reading
+  'importKey')`. Coolify issues a certificate for the `sslip.io` hostname as long as ports 80
+  and 443 reach the server; if they don't, put a tunnel (Cloudflare, ngrok) in front rather
+  than demoing over plain http.
+* **The browser's RPC endpoint is baked into the bundle.** The static image is built with
+  `VITE_RPC_URL=/rpc` (`client/Dockerfile`, `docker-compose.coolify.yml`). If a build loses
+  that argument, `client/src/lib/solana.ts` falls back by page origin: loopback keeps
+  `http://localhost:8899` (the Vite dev server has no proxy), anything else uses this
+  origin's `/rpc`. Check what actually shipped with
+  `curl -s <url>/assets/index-*.js | grep -o 'localhost:8899'` — a hosted bundle that
+  points at `localhost` makes every browser ask its own machine for the chain (Chrome
+  shows a local-network prompt, balances read as `0 SOL` while the faucet did fund the
+  wallet).
 
 ## Demo clock
 

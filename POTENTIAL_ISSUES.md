@@ -117,3 +117,7 @@ A disk-full crash left a 0-byte `.so` and IDL inside the image. The deployer the
 ### 4.3 Sentiment strategy depends on live CoinGecko (low)
 
 When CoinGecko is unreachable (the logs show it falling back), the sentiment strategy throws by design. Categories with no SPL tokens, such as `tokenized-private-credit`, fail the same way. The UI could hide or disable these options instead of failing after the user presses Roll.
+
+### 4.4 A static build can ship a localhost RPC endpoint (fixed, was high)
+
+A Coolify deploy built `client` with `VITE_RPC_URL` empty, so the bundle fell back to `http://localhost:8899`. Every browser then asked its own machine for the chain: Chrome raised a local-network permission prompt, the app created and server-side funded a wallet, and the wallet page still read `0 SOL` because `loadWalletSnapshot` mapped a failed balance read to `0n`. Three things changed: `client/src/lib/solana.ts` only uses the loopback default when the page itself is loopback and otherwise falls back to this origin's `/rpc`; `readBalance` throws instead of returning zero so the page names the endpoint it could not reach; and `createLocalWallet` re-reads the balance after the airdrop, so "funded" is never claimed without the chain confirming it.

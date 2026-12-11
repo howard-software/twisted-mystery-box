@@ -29,8 +29,24 @@ function resolveEndpoint(raw: string): string {
   return new URL(raw.startsWith("/") ? raw : `/${raw}`, base).toString();
 }
 
+/**
+ * Fallback when the build was given no VITE_RPC_URL. Only a page served from
+ * loopback (the Vite dev server) has no `/rpc` proxy, so only it may talk to
+ * the validator directly. Anywhere else the endpoint is this origin's edge
+ * proxy — a bundle that baked `http://localhost:8899` into a hosted demo points
+ * every browser at the visitor's own machine, which Chrome answers with a
+ * local-network permission prompt and every chain read then fails.
+ */
+function defaultEndpoint(): string {
+  if (typeof window === "undefined") return "http://localhost:8899";
+  const host = window.location.hostname.replace(/^\[|\]$/g, "");
+  const loopback =
+    host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost");
+  return loopback ? "http://localhost:8899" : "/rpc";
+}
+
 export const RPC_URL = resolveEndpoint(
-  ((import.meta.env.VITE_RPC_URL as string | undefined) ?? "").trim() || "http://localhost:8899",
+  ((import.meta.env.VITE_RPC_URL as string | undefined) ?? "").trim() || defaultEndpoint(),
 );
 
 export const rpc = createSolanaRpc(RPC_URL);

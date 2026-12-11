@@ -18,6 +18,8 @@ import {
   type UiWallet,
 } from "../lib/walletStandard";
 import { api } from "../lib/api";
+import { getSolBalance, RPC_URL } from "../lib/solana";
+import type { Address } from "@solana/kit";
 import {
   createLocalWalletRecord,
   listLocalWallets,
@@ -139,8 +141,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     let message = "Saved in this browser";
     try {
       await api.airdrop(record.address, 10);
-      funded = true;
-      message = "Funded with 10 SOL";
+      // The airdrop lands on the validator, not in this tab: confirm the chain
+      // is actually readable before telling the user the wallet holds SOL.
+      const lamports = await getSolBalance(record.address as Address).catch(() => null);
+      if (lamports === null) {
+        message = `Airdropped 10 SOL, but this browser cannot reach the chain at ${RPC_URL}`;
+      } else {
+        funded = true;
+        message = "Funded with 10 SOL";
+      }
     } catch (caught) {
       message = caught instanceof Error ? caught.message : "could not fund the wallet";
     }

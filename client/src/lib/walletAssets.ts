@@ -21,7 +21,7 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@shared";
 import { api, boxArtUrl, type BoxDto } from "./api";
-import { rpc } from "./solana";
+import { rpc, RPC_URL } from "./solana";
 
 const base64ToBytes = getBase64Encoder();
 const base58 = getBase58Decoder();
@@ -233,9 +233,35 @@ async function fetchJsonMetadata(uri: string | null): Promise<JsonMetadata | nul
   }
 }
 
+/**
+ * A failed balance read must not render as `0 SOL`: an unreachable validator
+ * (wrong RPC endpoint, blocked by the browser's local-network permission) looks
+ * exactly like a wallet the faucet never funded, and the user has nothing to act
+ * on. Throw so the page can name the endpoint it could not reach.
+ */
+async function readBalance(owner: Address): Promise<bigint> {
+  try {
+    const { value } = await rpc.getBalance(owner).send();
+    return value;
+  } catch (caught) {
+    throw new Error(`cannot read the chain at ${RPC_URL} — ${describeRpcFailure(caught)}`);
+  }
+}
+
+/** One line a user can act on; kit's raw text ends in a decoder invocation. */
+function describeRpcFailure(caught: unknown): string {
+  if (caught instanceof TypeError) return "the browser could not reach it";
+  const raw = caught instanceof Error ? caught.message : String(caught);
+  if (raw.startsWith("Solana error #8100002")) {
+    return "the endpoint answered with an HTTP error (is /rpc proxied?)";
+  }
+  const trimmed = raw.split(/;\s*Decode this error/)[0] ?? raw;
+  return trimmed.length > 120 ? `${trimmed.slice(0, 117)}…` : trimmed;
+}
+
 export async function loadWalletSnapshot(owner: Address): Promise<WalletSnapshot> {
-  const [lamports, accounts, boxes] = await Promise.all([
-    rpc.getBalance(owner).send().then(({ value }) => value).catch(() => 0n),
+  const lamports = await readBalance(owner);
+  const [accounts, boxes] = await Promise.all([
     tokenAccountsOf(owner),
     api.marketplace().then((response) => response.boxes).catch(() => [] as BoxDto[]),
   ]);
