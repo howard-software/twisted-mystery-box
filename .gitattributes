@@ -1,0 +1,13 @@
+# Code runs inside Linux containers; CRLF breaks shell scripts and .env values.
+* text=auto eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.so binary
