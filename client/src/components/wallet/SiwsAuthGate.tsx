@@ -3,6 +3,7 @@ import { Button } from "../ui/Button";
 import { Card, CardBody } from "../ui/Card";
 import { useSiwsAuth } from "../../hooks/useSiwsAuth";
 import { useWallet } from "../../hooks/useWallet";
+import { useToast } from "../../lib/toast";
 
 /**
  * Gates a page behind Sign-In-With-Solana: the challenge is signed once per
@@ -19,6 +20,16 @@ export function SiwsAuthGate({
 }) {
   const { account } = useWallet();
   const { isAuthenticated, signIn, status, error } = useSiwsAuth();
+  const { push } = useToast();
+
+  const handleSignIn = async () => {
+    try {
+      await signIn();
+      push("The backend can now co-sign your boxes.", "success", { title: "Signed in" });
+    } catch {
+      // the hook already exposes the error below the button
+    }
+  };
 
   if (isAuthenticated) return <>{children}</>;
 
@@ -36,7 +47,7 @@ export function SiwsAuthGate({
         {!account ? (
           <p className="small dim">Connect a wallet from the toolbar first.</p>
         ) : (
-          <Button onClick={() => void signIn()} loading={status === "signing" || status === "verifying"}>
+          <Button onClick={() => void handleSignIn()} loading={status === "signing" || status === "verifying"}>
             Sign in with {account.address.slice(0, 4)}…{account.address.slice(-4)}
           </Button>
         )}

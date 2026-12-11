@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { Modal } from "../ui/Modal";
 import { useWallet } from "../../hooks/useWallet";
 import { useAppConfig } from "../../lib/appConfig";
@@ -28,6 +29,15 @@ export function WalletConnectButton() {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // Set only by an explicit connect, so a wallet restored on page load does not
+  // celebrate every visit.
+  const [fresh, setFresh] = useState(false);
+
+  const celebrate = (label: string, detail: string) => {
+    push(detail, "success", { title: label });
+    setFresh(true);
+    window.setTimeout(() => setFresh(false), 2400);
+  };
 
   // `wallets` is local wallets first, then extensions. Subtract the local ones
   // to get the extensions (Solflare is filtered out upstream).
@@ -44,6 +54,7 @@ export function WalletConnectButton() {
     try {
       await connect(candidate);
       setOpen(false);
+      celebrate("Wallet connected", `${candidate.name} is ready to sign.`);
     } catch {
       // error surfaced from the provider
     } finally {
@@ -55,12 +66,11 @@ export function WalletConnectButton() {
     setCreating(true);
     try {
       const { record, funded, message } = await createLocalWallet();
-      push(
-        funded
-          ? `${record.label} created and funded with 10 SOL`
-          : `${record.label} created — ${message}`,
-        funded ? "success" : "error",
-      );
+      if (funded) {
+        celebrate("Wallet created", `${record.label} is connected and funded with 10 SOL.`);
+      } else {
+        push(`${record.label} created — ${message}`, "error");
+      }
       setOpen(false);
     } catch (caught) {
       push(caught instanceof Error ? caught.message : "could not create a wallet", "error");
@@ -77,9 +87,13 @@ export function WalletConnectButton() {
   if (account) {
     return (
       <div className="row" style={{ gap: 8 }}>
-        <Badge tone="unsealed" dot>
-          {shortenAddress(account.address, 4)}
-        </Badge>
+        <span className={`wallet-pill${fresh ? " wallet-pill--fresh" : ""}`} title={account.address}>
+          <span className="wallet-pill__check" aria-hidden>
+            <Icon name="check" size={11} strokeWidth={3} />
+          </span>
+          <span className="mono">{shortenAddress(account.address, 4)}</span>
+          <span className="sr-only">connected</span>
+        </span>
         <Button variant="ghost" size="sm" onClick={disconnect}>
           Disconnect
         </Button>
@@ -89,7 +103,13 @@ export function WalletConnectButton() {
 
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)} loading={connecting}>
+      <Button
+        variant="primary"
+        size="sm"
+        onClick={() => setOpen(true)}
+        loading={connecting}
+        icon={<Icon name="wallet" size={15} />}
+      >
         Connect wallet
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Connect a wallet">
