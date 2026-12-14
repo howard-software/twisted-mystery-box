@@ -1359,11 +1359,128 @@ button:focus-visible,
     linear-gradient(180deg, var(--surface-2), var(--surface-2));
 }
 
-.sealed__art {
-  width: 232px;
-  height: 232px;
-  border-radius: var(--radius);
-  box-shadow: 0 26px 60px -34px rgba(0, 0, 0, 0.90);
+/* The case on the box page; BoxCaseArt fills it. */
+.sealed__case {
+  position: relative;
+  width: min(100%, 440px);
+  aspect-ratio: 802 / 788;
+  margin: -14px 0 -18px;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sealed__case .case-art {
+  transition: filter 0.4s ease;
+}
+
+/* Hovering the case: it settles up a touch and the coins stir, one by one. */
+.sealed__case:hover {
+  transform: translateY(-4px);
+}
+
+.sealed__case:hover .case-art {
+  filter: drop-shadow(0 0 22px rgba(197, 242, 74, 0.18));
+}
+
+.sealed__case:hover .case-art__coin {
+  --lift: -9%;
+  transition-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* The coin under the pointer, or whose chip is hovered, rises clear of the wall. */
+.sealed__case .case-art__coin {
+  cursor: pointer;
+}
+
+.sealed__case .case-art__coin--active,
+.sealed__case:hover .case-art__coin--active {
+  --lift: -30%;
+  --scale: 1.14;
+  --tilt: 0deg;
+  z-index: 1;
+  transition-delay: 0ms;
+  box-shadow: 0 14px 24px rgba(0, 0, 0, 0.55), 0 0 30px rgba(197, 242, 74, 0.55);
+}
+
+/* With one coin up, the others step back. */
+.sealed__case .case-art:has(.case-art__coin--active) .case-art__coin:not(.case-art__coin--active) {
+  filter: brightness(0.6) saturate(0.7);
+}
+
+.coin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coin-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: rgba(7, 10, 8, 0.55);
+  cursor: default;
+  transition:
+    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.coin-legend__item--active {
+  transform: translateY(-2px);
+  border-color: var(--lime-line);
+  background: var(--lime-dim);
+}
+
+.coin-legend__item--active .coin-legend__logo {
+  box-shadow: 0 0 0 2px var(--lime);
+}
+
+.coin-legend__logo {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #0b0f0c;
+  color: var(--lime);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+.coin-legend__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.coin-legend__text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.coin-legend__symbol {
+  max-width: 14ch;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coin-legend__meta {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  white-space: nowrap;
 }
 
 .sealed__question {
@@ -2337,7 +2454,7 @@ button:focus-visible,
 }
 
 .promo--side .promo__copy {
-  max-width: 62%;
+  max-width: none;
 }
 
 .promo h1 {
@@ -2397,19 +2514,31 @@ button:focus-visible,
   user-select: none;
 }
 
+/* Sized from the panel's height, so a wide window can't push it into the top edge. */
 .promo__art--main {
-  right: -3%;
-  bottom: -4%;
-  width: 48%;
-  height: auto;
+  right: 5%;
+  bottom: 9%;
+  height: 72%;
+  width: auto;
+  max-width: 40%;
+  aspect-ratio: 640 / 629;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.55));
 }
 
-.promo__art--side {
-  right: -8%;
-  bottom: -2%;
-  width: 52%;
-  height: auto;
-  opacity: 0.95;
+/* Hero case: a canvas of dither cells over the full render (DitherCaseArt). */
+.dither-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.dither-art canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
 }
 
 /* Activity strip ------------------------------------------------------------ */
@@ -2582,16 +2711,77 @@ button:focus-visible,
   background: var(--bg-raised);
 }
 
-.box-card__media img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+/* Open case with the box's token logos inside; see BoxCaseArt.tsx. */
+.case-art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 55% 60% at 50% 58%, rgba(197, 242, 74, 0.16), rgba(197, 242, 74, 0.03) 60%, transparent 75%);
   transition: transform 0.35s ease;
 }
 
-.box-card:hover .box-card__media img {
+.box-card:hover .case-art {
   transform: scale(1.04);
+}
+
+/* Sized from the height: the media is wider than the case. */
+.case-art__case {
+  position: relative;
+  height: 94%;
+  aspect-ratio: 802 / 788;
+  container-type: inline-size;
+}
+
+.case-art__layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.case-art__coin {
+  position: absolute;
+  aspect-ratio: 1;
+  display: grid;
+  border-radius: 50%;
+  border: 2px solid rgba(197, 242, 74, 0.55);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), 0 0 18px rgba(197, 242, 74, 0.25);
+  /* --lift and --scale are set by the hover rules below; --tilt per coin. */
+  transform: translateY(var(--lift, 0%)) rotate(var(--tilt, 0deg)) scale(var(--scale, 1));
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s ease,
+    filter 0.3s ease;
+}
+
+/* Box page: the border is a ring filled to the token's unlocked share. */
+.case-art__coin--ring {
+  border: 0;
+  padding: 1.1cqw;
+  background: conic-gradient(var(--lime) calc(var(--unlocked) * 1turn), rgba(9, 13, 10, 0.92) 0);
+}
+
+.case-art__face {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #0b0f0c;
+}
+
+.case-art__face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Scales with the case: 10px on a card, larger on the box page. */
+.case-art__initials {
+  font-family: var(--font-mono);
+  font-size: 4cqw;
+  font-weight: 700;
+  color: var(--lime);
 }
 
 .box-card__tag {
@@ -2653,7 +2843,7 @@ button:focus-visible,
   }
 
   .promo__art--main {
-    width: 50%;
+    height: 64%;
   }
 }
 
@@ -2684,6 +2874,14 @@ button:focus-visible,
     margin: -8px -6% -10px 0;
   }
 
+  .promo__art--main {
+    width: 60%;
+    height: auto;
+    max-width: none;
+    margin: 8px auto 4px;
+    align-self: center;
+  }
+
   .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2698,7 +2896,7 @@ button:focus-visible,
     animation-iteration-count: 1 !important;
   }
 
-  .box-card:hover .box-card__media img {
+  .box-card:hover .case-art {
     transform: none;
   }
 }
@@ -2963,7 +3161,7 @@ button:focus-visible,
 }
 
 :is(.btn, .sidebar__link, .strip__item):hover :is(.icon--wallet, .icon--box, .icon--home, .icon--chain),
-.brand:hover .icon--box,
+.brand:hover .brand__logo,
 .sidebar-promo:hover .icon--gift {
   animation: icon-bounce 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

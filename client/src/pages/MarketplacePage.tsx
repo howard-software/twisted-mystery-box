@@ -16,7 +16,7 @@ import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
 import { categoryLabel, formatEur, formatSol, initials } from "../lib/format";
 import { boxValueEur, boxVestedFraction } from "../lib/boxValue";
 import { useEurPerUsd } from "../lib/fx";
-import { COLLECTION_ART, HERO_ART } from "../lib/demoArt";
+import { DitherCaseArt } from "../components/box/DitherCaseArt";
 import type { BoxDto } from "../lib/api";
 
 type Filter = "all" | "mine";
@@ -127,7 +127,7 @@ export function MarketplacePage() {
               </Button>
             </div>
           </div>
-          <img className="promo__art promo__art--main" src={HERO_ART} alt="" width={520} height={360} />
+          <DitherCaseArt className="promo__art promo__art--main" />
         </div>
 
         <div className="promo promo--side" id="how">
@@ -150,7 +150,6 @@ export function MarketplacePage() {
               Browse boxes
             </Button>
           </div>
-          <img className="promo__art promo__art--side" src={COLLECTION_ART} alt="" width={440} height={320} />
         </div>
       </section>
 

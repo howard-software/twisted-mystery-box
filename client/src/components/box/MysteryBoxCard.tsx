@@ -4,7 +4,7 @@ import type { BoxDto } from "../../lib/api";
 import { useSolPrice } from "../../hooks/useSolPrice";
 import { boxFundedValueEur, boxValueEur, boxVestedFraction } from "../../lib/boxValue";
 import { useEurPerUsd } from "../../lib/fx";
-import { demoBoxArt } from "../../lib/demoArt";
+import { BoxCaseArt } from "./BoxCaseArt";
 import {
   categoryLabel,
   formatDuration,
@@ -53,7 +53,7 @@ export function MysteryBoxCard({ box, onOpen }: { box: BoxDto; onOpen: (box: Box
   return (
     <article className="box-card" onClick={() => onOpen(box)}>
       <div className="box-card__media">
-        <img src={demoBoxArt(box.nftMint)} alt="" width={400} height={260} loading="lazy" />
+        <BoxCaseArt tokens={box.tokens ?? []} />
         <span className="box-card__tag">
           <Badge tone={progressTone}>{unlocked}% unlocked</Badge>
         </span>
