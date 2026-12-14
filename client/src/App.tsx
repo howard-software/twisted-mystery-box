@@ -1,5 +1,6 @@
 import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { WalletProvider } from "./hooks/useWallet";
+import { BrandLogo } from "./components/ui/BrandLogo";
 import { ToastProvider } from "./lib/toast";
 import { useAppConfig } from "./lib/appConfig";
 import { WalletConnectButton } from "./components/wallet/WalletConnectButton";
@@ -88,7 +89,7 @@ export default function App() {
           <header className="topbar">
             <NavLink to="/" className="brand">
               <span className="brand__mark" aria-hidden>
-                <Icon name="box" size={19} strokeWidth={2} />
+                <BrandLogo className="brand__logo" size={20} />
               </span>
               <span className="brand__text">
                 Twisted
