@@ -7,14 +7,6 @@
  */
 const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3001").trim();
 
-/**
- * Animated artwork for a box NFT: an SVG this API generates from the box's own
- * tokens and seed, so it needs no IPFS pin or on-chain metadata.
- */
-export function boxArtUrl(nftMint: string): string {
-  return `${API_URL}/api/boxes/${encodeURIComponent(nftMint)}/image.svg`;
-}
-
 export class ApiError extends Error {
   constructor(
     message: string,

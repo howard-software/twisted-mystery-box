@@ -20,7 +20,7 @@ import {
   TOKEN_2022_PROGRAM_ADDRESS,
   TOKEN_PROGRAM_ADDRESS,
 } from "@shared";
-import { api, boxArtUrl, type BoxDto } from "./api";
+import { api, type BoxDto } from "./api";
 import { rpc, RPC_URL } from "./solana";
 
 const base64ToBytes = getBase64Encoder();
@@ -311,9 +311,9 @@ export async function loadWalletSnapshot(owner: Address): Promise<WalletSnapshot
         name: json?.name ?? metadata?.name ?? box?.name ?? null,
         symbol: metadata?.symbol ?? null,
         uri: metadata?.uri ?? null,
-        // A box mint has no metadata: its artwork is the animated SVG the API
-        // draws from the box's own composition and seed.
-        image: json?.image ? gatewayUrl(json.image) : box ? boxArtUrl(box.nftMint) : null,
+        // Null for a box mint, which has no metadata: the card draws the case
+        // from `box.tokens` instead.
+        image: json?.image ? gatewayUrl(json.image) : null,
         description: json?.description ?? null,
         source,
         box,

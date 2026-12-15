@@ -1057,6 +1057,8 @@ button:focus-visible,
 }
 
 .nft-card__art {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   aspect-ratio: 1 / 1;

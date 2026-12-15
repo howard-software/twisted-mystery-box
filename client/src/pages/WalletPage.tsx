@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Address } from "@solana/kit";
 import { useWallet } from "../hooks/useWallet";
+import { BoxCaseArt } from "../components/box/BoxCaseArt";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { LoadingBlock } from "../components/ui/Spinner";
@@ -73,6 +74,8 @@ function NftCard({ nft }: { nft: NftAsset }) {
               event.currentTarget.style.display = "none";
             }}
           />
+        ) : nft.box ? (
+          <BoxCaseArt tokens={nft.box.tokens ?? []} />
         ) : (
           <span className="nft-card__placeholder" aria-hidden>
             ◈
