@@ -11,6 +11,7 @@ import { useToast } from "../lib/toast";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card, CardBody, CardFooter, CardHeader } from "../components/ui/Card";
+import { CoinGeckoAttribution } from "../components/ui/CoinGeckoAttribution";
 import { LoadingBlock } from "../components/ui/Spinner";
 import { SealedBoxVisual } from "../components/box/SealedBoxVisual";
 import { TokenAllocationList } from "../components/box/TokenAllocationList";
@@ -232,6 +233,9 @@ export function BoxDetailPage() {
                   )}
                 </dd>
               </dl>
+              {box.tokens?.some((token) => token.priceUsd != null) ? (
+                <CoinGeckoAttribution phrase="Price data by CoinGecko" />
+              ) : null}
             </CardBody>
           </Card>
 

@@ -5,6 +5,7 @@ import { useWallet } from "../hooks/useWallet";
 import { BoxCaseArt } from "../components/box/BoxCaseArt";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { CoinGeckoAttribution } from "../components/ui/CoinGeckoAttribution";
 import { LoadingBlock } from "../components/ui/Spinner";
 import {
   loadWalletSnapshot,
@@ -248,6 +249,9 @@ export function WalletPage() {
                 {tokenValue > 0 ? `≈ ${formatEurFromUsd(tokenValue, eurPerUsd)} priced` : "no priced tokens"}
               </span>
             </div>
+            {snapshot.tokens.some((token) => token.priceUsd != null) ? (
+              <CoinGeckoAttribution phrase="Price data by CoinGecko" />
+            ) : null}
             {snapshot.tokens.length === 0 ? (
               <div className="empty">No token accounts yet. Vaults appear once a box is minted.</div>
             ) : (

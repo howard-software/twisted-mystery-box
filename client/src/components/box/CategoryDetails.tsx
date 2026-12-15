@@ -3,6 +3,7 @@ import { api, type Category, type CategoryToken } from "../../lib/api";
 import { formatEurFromUsd, formatPercent, initials } from "../../lib/format";
 import { useEurPerUsd } from "../../lib/fx";
 import { Badge } from "../ui/Badge";
+import { CoinGeckoAttribution } from "../ui/CoinGeckoAttribution";
 import { Skeleton } from "../ui/Spinner";
 import { SentimentBar } from "./SentimentBar";
 import { TokenInfoPopover } from "./TokenInfoPopover";
@@ -128,6 +129,10 @@ export function CategoryDetails({ category }: { category: Category }) {
         <dt>Category id</dt>
         <dd style={{ fontSize: 12 }}>{category.id}</dd>
       </dl>
+
+      {category.source === "coingecko" && state?.source === "coingecko" ? (
+        <CoinGeckoAttribution phrase="Data provided by CoinGecko" />
+      ) : null}
 
       <div>
         <div className="stat__label" style={{ marginBottom: 8 }}>

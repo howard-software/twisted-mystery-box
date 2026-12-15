@@ -502,6 +502,37 @@ button:focus-visible,
   font-size: 11px;
 }
 
+/* CoinGecko credit: visible, close to the data, one per data set. The guide
+   asks for at least 10px, so this is 11px and never treated as decoration. */
+.attribution {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.attribution a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.attribution a:hover {
+  color: var(--text-muted);
+}
+
+.attribution--tight {
+  margin: 4px 0 0;
+}
+
+.attribution--end {
+  justify-content: flex-end;
+}
+
+
 .section-title {
   display: flex;
   align-items: baseline;

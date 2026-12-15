@@ -10,6 +10,7 @@ import { useToast } from "../lib/toast";
 import { CategoryCard } from "../components/box/CategoryCard";
 import { CategoryDetails } from "../components/box/CategoryDetails";
 import { TokenInfoPopover } from "../components/box/TokenInfoPopover";
+import { CoinGeckoAttribution } from "../components/ui/CoinGeckoAttribution";
 import {
   CustomTokenPicker,
   MAX_CUSTOM_TOKENS,
@@ -534,15 +535,20 @@ export function CreateBoxPage() {
       ) : categoriesError ? (
         <div className="empty">{categoriesError}</div>
       ) : (
-        <div className="category-list">
-          {ordered.map((category) => (
-            <CategoryCard
-              key={category.id}
-              category={category}
-              selected={active?.id === category.id}
-              onSelect={openCategory}
-            />
-          ))}
+        <div className="stack" style={{ gap: 8 }}>
+          {categories.some((category) => category.source === "coingecko") ? (
+            <CoinGeckoAttribution phrase="Data provided by CoinGecko" />
+          ) : null}
+          <div className="category-list">
+            {ordered.map((category) => (
+              <CategoryCard
+                key={category.id}
+                category={category}
+                selected={active?.id === category.id}
+                onSelect={openCategory}
+              />
+            ))}
+          </div>
         </div>
       )}
 

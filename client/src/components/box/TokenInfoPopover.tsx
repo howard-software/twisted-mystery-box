@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, type TokenProfile } from "../../lib/api";
+import { CoinGeckoAttribution } from "../ui/CoinGeckoAttribution";
 
 const CACHE_TTL_MS = 60_000;
 const cache = new Map<string, { profile: TokenProfile; at: number }>();
@@ -297,6 +298,7 @@ export function TokenInfoPopover({
                       </a>
                     ) : null}
                   </div>
+                  <CoinGeckoAttribution phrase="Data provided by CoinGecko" className="attribution--tight" />
                 </>
               ) : null}
             </div>,

@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { loadChainSnapshot, type ChainSnapshot } from "../lib/chainInfo";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { CoinGeckoAttribution } from "../components/ui/CoinGeckoAttribution";
 import { LoadingBlock } from "../components/ui/Spinner";
 import { formatEur, formatSol, shortenAddress, timeAgo } from "../lib/format";
 import { boxValueEur } from "../lib/boxValue";
@@ -206,6 +207,7 @@ export function BlockchainPage() {
                     {appStats ? formatSol(appStats.bids, 3) : "—"}
                   </span>
                 </div>
+                {appStats ? <CoinGeckoAttribution phrase="Price data by CoinGecko" /> : null}
               </div>
             </section>
 

@@ -10,6 +10,7 @@ import { BoxGridSkeleton, StripItemSkeleton } from "../components/box/BoxCardSke
 import { BidNotificationBanner } from "../components/marketplace/BidNotificationBanner";
 import { ChainStatusBar } from "../components/marketplace/ChainStatusBar";
 import { Button } from "../components/ui/Button";
+import { CoinGeckoAttribution } from "../components/ui/CoinGeckoAttribution";
 import { SegmentedIndicator } from "../components/ui/SegmentedIndicator";
 import { Icon } from "../components/ui/Icon";
 import { SurfpoolDevBar } from "../components/wallet/SurfpoolDevBar";
@@ -214,6 +215,7 @@ export function MarketplacePage() {
           </>
           )}
         </div>
+        <CoinGeckoAttribution phrase="Price data by CoinGecko" />
       </section>
 
       <SurfpoolDevBar onChainChanged={() => void refresh()} />
