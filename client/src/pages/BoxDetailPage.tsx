@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Address } from "@solana/kit";
-import {
-  buildClaimVestedInstruction,
-  findAssociatedTokenAddress,
-  TOKEN_2022_PROGRAM_ADDRESS,
-} from "@shared";
 import { api, type BoxDto } from "../lib/api";
+import { buildHarvestInstructions } from "../lib/harvest";
 import { useAppConfig } from "../lib/appConfig";
 import { useSiwsAuth } from "../hooks/useSiwsAuth";
 import { useSignAndSendTx } from "../hooks/useSignAndSendTx";
@@ -48,8 +44,13 @@ export function BoxDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const loadingRef = useRef(false);
 
   const load = useCallback(async () => {
+    // The page polls every 8s and reloads after each action; a scan on this
+    // validator can take 10s+, so overlapping requests pile up into a freeze.
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     try {
       const next = await api.box(nftMint);
       setBox(next);
@@ -57,6 +58,7 @@ export function BoxDetailPage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "could not load this box");
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   }, [nftMint]);
@@ -73,26 +75,15 @@ export function BoxDetailPage() {
     if (!box || !account || !config || !box.tokens) return;
     setActionError(null);
     try {
-      const tokens = await Promise.all(
-        box.tokens.map(async (token) => ({
-          mint: token.mint as Address,
-          vaultAta: await findAssociatedTokenAddress(
-            box.boxAddress as Address,
-            token.mint as Address,
-          ),
-          ownerAta: await findAssociatedTokenAddress(
-            account.address as Address,
-            token.mint as Address,
-          ),
-        })),
-      );
-      const instruction = await buildClaimVestedInstruction({
-        programId: config.programId as Address,
-        owner: account.address as Address,
-        boxState: box.boxAddress as Address,
-        tokens,
+      // A box bought through a bid is owned by a wallet that has never held the
+      // basket, so the harvest carries the ATAs it needs into existence.
+      const instructions = await buildHarvestInstructions({
+        programId: config.programId,
+        owner: account.address,
+        boxAddress: box.boxAddress,
+        tokens: box.tokens.map((token) => ({ mint: token.mint })),
       });
-      await sendInstructions([instruction]);
+      await sendInstructions(instructions);
       push("Harvested what has vested so far", "success");
       await load();
     } catch (caught) {

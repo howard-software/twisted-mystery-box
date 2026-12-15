@@ -153,9 +153,13 @@ Differences from a laptop deployment:
 
 * **One-shot service.** `anchor-deployer` exits 0 when the program is deployed. Coolify
   will list it as "exited" — that is the design, not a failure.
-* **The program is not compiled on deploy.** `anchor-deployer` builds the Dockerfile's
-  `prebuilt` target there, which copies `anchor/artifacts/` (a ~320 KB `.so` plus its
-  IDL, both committed) and deploys it in seconds. The Rust toolchain only runs when you
+* **The program is compiled on deploy by default.** `anchor-deployer` builds the
+  Dockerfile's `deployer` target, so every push recompiles the Rust and deploys that
+  `.so` — a program change can never be left behind in git. Costs a few minutes of build
+  time per push (cached layers help once the toolchain is warm).
+  Set `ANCHOR_BUILD_TARGET=prebuilt` on the Coolify resource to switch to artifact
+  deploys: that target copies `anchor/artifacts/` (a ~320 KB `.so` plus its IDL, both
+  committed) and deploys it in seconds. Then the Rust toolchain only runs when you
   produce a new artifact:
 
   ```bash
@@ -167,12 +171,16 @@ Differences from a laptop deployment:
   `anchor/programs/**` (a source hash in `anchor/artifacts/manifest.json`), and the
   deployer refuses to deploy it with a keypair for a different address, so a stale or
   mismatched program fails loudly instead of answering with old bytecode.
-* **Program ID.** The artifact is compiled for one address, so the keypair that owns it
-  has to be in place: the deployer reads `/keys/program.json` on its volume, else
-  `anchor/keys/tmb-keypair.json` in the image, else `PROGRAM_KEYPAIR_JSON`. Set
-  `PROGRAM_KEYPAIR_JSON` once (paste the contents of `anchor/keys/tmb-keypair.json`) when
-  the host's keys volume is empty; it is then cached at `/keys/program.json` and survives
-  redeploys. On a fresh clone with no keypair, mint one with
+
+  Neither build needs the gitignored program keypair: without
+  `anchor/keys/tmb-keypair.json` the build mints a throwaway keypair (the id comes from
+  `declare_id!`, not from the file), and the deploy step supplies the real one.
+* **Program ID.** The `.so` is compiled for one address, so the keypair that owns it
+  has to be in place at deploy time: the deployer reads `/keys/program.json` on its
+  volume, else `anchor/keys/tmb-keypair.json` in the image, else `PROGRAM_KEYPAIR_JSON`.
+  Set `PROGRAM_KEYPAIR_JSON` once (paste the contents of `anchor/keys/tmb-keypair.json`)
+  when the host's keys volume is empty; it is then cached at `/keys/program.json` and
+  survives redeploys. On a fresh clone with no keypair, mint one with
   `bash anchor/scripts/build-artifacts.sh --new-keypair`.
 * **Every redeploy wipes the chain.** Surfpool is in-memory; the deployer re-runs and the
   app comes back with zero boxes.

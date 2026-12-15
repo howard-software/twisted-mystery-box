@@ -92,12 +92,7 @@ async function fetchAccounts<T>(
   decode: (address: Address, data: Uint8Array) => T | null,
 ): Promise<T[]> {
   const { programId } = getDeployment();
-  const response = await rpc
-    .getProgramAccounts(programId, {
-      encoding: "base64",
-      filters: [{ memcmp: { offset: 0n, bytes: discriminator, encoding: "base58" } }],
-    } as never)
-    .send();
+  const response = await scanAccounts(programId, discriminator);
 
   const accounts: T[] = [];
   for (const entry of response as unknown as Array<{
@@ -112,12 +107,84 @@ async function fetchAccounts<T>(
   return accounts;
 }
 
-export async function loadBoxes(): Promise<{ boxes: BoxStateAccount[]; bids: BidStateAccount[] }> {
+/**
+ * Surfpool's `getProgramAccounts` intermittently sits on its internal 10s
+ * deadline and then answers `-32603 Internal error` — most often when several
+ * scans are in flight at once, which is exactly what a page that reloads after
+ * every wallet action produces. One retry covers the transient case; keeping
+ * that failure inside this module means a reader never sees the 500.
+ */
+async function scanAccounts(programId: string, discriminator: string, attempt = 1): Promise<unknown> {
+  try {
+    return await rpc
+      .getProgramAccounts(programId as Address, {
+        encoding: "base64",
+        filters: [{ memcmp: { offset: 0n, bytes: discriminator, encoding: "base58" } }],
+      } as never)
+      .send();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const transient = message.includes("Internal JSON-RPC error") || message.includes("Internal error");
+    if (transient && attempt < 2) {
+      console.warn(`[marketplace] account scan failed (attempt ${attempt}), retrying: ${message}`);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return scanAccounts(programId, discriminator, attempt + 1);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Concurrent readers share one scan instead of each starting their own — a
+ * detail page that polls while an action reloads is what piles the scans up.
+ * A scan that still fails serves the last good snapshot rather than turning the
+ * page into a 500. Nothing is cached by age: a read after a write must see the
+ * write, which a TTL window would break.
+ */
+const BOXES_STALE_MS = 120_000;
+
+interface BoxIndex {
+  boxes: BoxStateAccount[];
+  bids: BidStateAccount[];
+  at: number;
+}
+
+let boxIndex: BoxIndex | null = null;
+let boxIndexInFlight: Promise<BoxIndex> | null = null;
+
+async function scanBoxIndex(): Promise<BoxIndex> {
   const [boxes, bids] = await Promise.all([
     fetchAccounts(DISCRIMINATOR_BASE58.BoxState, (pubkey, data) => decodeBoxState(pubkey, data)),
     fetchAccounts(DISCRIMINATOR_BASE58.BidState, (pubkey, data) => decodeBidState(pubkey, data)),
   ]);
-  return { boxes, bids };
+  return { boxes, bids, at: Date.now() };
+}
+
+export async function loadBoxes(): Promise<{ boxes: BoxStateAccount[]; bids: BidStateAccount[] }> {
+  if (!boxIndexInFlight) {
+    boxIndexInFlight = scanBoxIndex()
+      .then((next) => {
+        boxIndex = next;
+        return next;
+      })
+      .catch((error) => {
+        if (boxIndex && Date.now() - boxIndex.at < BOXES_STALE_MS) {
+          console.warn(
+            `[marketplace] account scan unavailable, serving a ${Math.round((Date.now() - boxIndex.at) / 1000)}s-old index: ${
+              error instanceof Error ? error.message : error
+            }`,
+          );
+          return boxIndex;
+        }
+        throw error;
+      })
+      .finally(() => {
+        boxIndexInFlight = null;
+      });
+  }
+
+  const index = await boxIndexInFlight;
+  return { boxes: index.boxes, bids: index.bids };
 }
 
 function bidsFor(bids: BidStateAccount[], nftMint: string): BidDto[] {

@@ -25,8 +25,10 @@ import {
   getBase64EncodedWireTransaction,
   type Address,
   type Instruction,
+  type Base64EncodedWireTransaction,
 } from "@solana/kit";
 import {
+  buildAcceptBidInstruction,
   buildCancelBidInstruction,
   buildPlaceBidInstruction,
   buildClaimVestedInstruction,
@@ -34,6 +36,7 @@ import {
   findBidPda,
   TOKEN_2022_PROGRAM_ADDRESS,
 } from "../../shared/src/index";
+import { getCreateAssociatedTokenIdempotentInstruction, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { generateKeypair } from "../src/keys";
 import { timeTravel } from "../src/solana";
 
@@ -84,6 +87,25 @@ async function confirm(signature: string, timeoutMs = 90_000) {
     await sleep(400);
   }
   throw new Error(`tx ${signature} not confirmed`);
+}
+
+/** Prints the program logs behind a rejected send — the wallet only ever says
+ *  "Transaction simulation failed". */
+async function reportSimulation(wireBase64: Base64EncodedWireTransaction): Promise<void> {
+  const simulation = await rpc
+    .simulateTransaction(wireBase64, {
+      encoding: "base64",
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+      commitment: "confirmed",
+    })
+    .send();
+  console.error("\n  simulation logs:");
+  for (const line of simulation.value.logs ?? []) console.error("   ", line);
+  console.error(
+    "  simulation err:",
+    JSON.stringify(simulation.value.err, (_k, v) => (typeof v === "bigint" ? v.toString() : v)),
+  );
 }
 
 /**
@@ -171,17 +193,7 @@ async function main() {
         .sendTransaction(wireBase64, { encoding: "base64", preflightCommitment: "confirmed" })
         .send();
     } catch (error) {
-      const simulation = await rpc
-        .simulateTransaction(wireBase64, {
-          encoding: "base64",
-          sigVerify: false,
-          replaceRecentBlockhash: true,
-          commitment: "confirmed",
-        })
-        .send();
-      console.error("\n  simulation logs:");
-      for (const line of simulation.value.logs ?? []) console.error("   ", line);
-      console.error("  simulation err:", JSON.stringify(simulation.value.err, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+      await reportSimulation(wireBase64);
       throw error;
     }
     await confirm(signature);
@@ -301,10 +313,116 @@ async function main() {
   const withoutBid = await api<{ bids: unknown[] }>(`/api/boxes/${prepared.nftMint}`);
   check("bid cancelled and refunded", withoutBid.bids.length === 0);
 
+  // 11 — a bid is accepted, and the buyer harvests. The buyer has never held
+  // the basket, so its token accounts do not exist: the harvest has to create
+  // them, or `claim_vested` dies with Anchor 3012 (AccountNotInitialized).
+  const sale = await prepare(session.token, { categoryId: "solana-ecosystem", eurAmount: 1, durationSecs: 30 * 24 * 3600 });
+  await sendWires(sale.transactions, wallet.signer);
+  const saleOpened = await api<{ tokens?: Array<{ mint: string; symbol: string }> }>(
+    `/api/boxes/${sale.nftMint}`,
+  );
+  check("second box minted for the sale", (saleOpened.tokens?.length ?? 0) >= 3);
+
+  const buyer = await generateKeypair();
+  await fund(buyer.signer.address, 10);
+  const [saleBidState] = await findBidPda(
+    address(config.programId),
+    sale.nftMint as Address,
+    buyer.signer.address as Address,
+  );
+  await sendAs(buyer.signer, [
+    buildPlaceBidInstruction({
+      programId: address(config.programId),
+      bidder: buyer.signer.address as Address,
+      boxState: sale.boxAddress as Address,
+      bidState: saleBidState,
+      amountLamports: 750_000_000n,
+    }),
+  ]);
+  const [sellerAta, buyerAta] = await Promise.all([
+    findAssociatedTokenAddress(wallet.signer.address as Address, sale.nftMint as Address, TOKEN_2022_PROGRAM_ADDRESS),
+    findAssociatedTokenAddress(buyer.signer.address as Address, sale.nftMint as Address, TOKEN_2022_PROGRAM_ADDRESS),
+  ]);
+  await sendAs(wallet.signer, [
+    buildAcceptBidInstruction({
+      programId: address(config.programId),
+      seller: wallet.signer.address as Address,
+      boxState: sale.boxAddress as Address,
+      bidState: saleBidState,
+      bidder: buyer.signer.address as Address,
+      nftMint: sale.nftMint as Address,
+      sellerNftAta: sellerAta,
+      bidderNftAta: buyerAta,
+    }),
+  ]);
+  const handedOver = await api<{ owner: string }>(`/api/boxes/${sale.nftMint}`);
+  check("box owner is the buyer after accept", handedOver.owner === buyer.signer.address, handedOver.owner);
+
+  const buyerTriples: Array<{ mint: Address; vaultAta: Address; ownerAta: Address }> = [];
+  const buyerAccounts = [];
+  for (const token of saleOpened.tokens ?? []) {
+    const vaultAta = await findAssociatedTokenAddress(sale.boxAddress as Address, token.mint as Address);
+    const ownerAta = await findAssociatedTokenAddress(buyer.signer.address as Address, token.mint as Address);
+    buyerTriples.push({ mint: token.mint as Address, vaultAta, ownerAta });
+    // Exactly what client/src/lib/harvest.ts puts in front of claim_vested.
+    buyerAccounts.push(
+      getCreateAssociatedTokenIdempotentInstruction({
+        payer: buyer.signer,
+        ata: ownerAta,
+        owner: buyer.signer.address as Address,
+        mint: token.mint as Address,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      }),
+    );
+  }
+  await sendAs(buyer.signer, [
+    ...buyerAccounts,
+    await claimIx(config.programId, buyer.signer.address, sale.boxAddress, buyerTriples),
+  ]);
+  const soldAfter = await api<{ tokens?: Array<{ claimedAmount: string }> }>(`/api/boxes/${sale.nftMint}`);
+  const buyerClaimed = (soldAfter.tokens ?? []).reduce((sum, token) => sum + Number(token.claimedAmount), 0);
+  check("buyer harvested the box it won", buyerClaimed > 0, `${buyerClaimed} base units claimed`);
+
   console.log(`\n  ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}\n`);
   process.exit(failures === 0 ? 0 : 1);
 
   // --- helpers that need the wallet in scope ------------------------------
+  async function prepare(
+    token: string,
+    body: { categoryId: string; eurAmount: number; durationSecs: number },
+  ) {
+    return api<{
+      transactions: string[];
+      transaction: string;
+      nftMint: string;
+      boxAddress: string;
+      provider: string;
+      box: { tokens: Array<{ symbol: string; mint: string; amount: string }> };
+    }>(
+      "/api/boxes/prepare",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    );
+  }
+
+  /** Signs and sends each prepared wire in order, surfacing program logs. */
+  async function sendWires(wires: string[], signer: typeof wallet.signer) {
+    for (const wire of wires) {
+      const partiallySigned = getTransactionDecoder().decode(b64ToBytes.encode(wire));
+      const signedTx = await signTransactionWithSigners([signer], partiallySigned);
+      const signature = getSignatureFromTransaction(signedTx);
+      const wireBase64 = getBase64EncodedWireTransaction(signedTx);
+      try {
+        await rpc
+          .sendTransaction(wireBase64, { encoding: "base64", preflightCommitment: "confirmed" })
+          .send();
+      } catch (error) {
+        await reportSimulation(wireBase64);
+        throw error;
+      }
+      await confirm(signature);
+    }
+  }
   async function sendAs(signer: typeof wallet.signer, instructions: Instruction[]) {
     const { value: latestBlockhash } = await rpc.getLatestBlockhash().send();
     const message = pipe(

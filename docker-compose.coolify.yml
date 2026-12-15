@@ -48,9 +48,17 @@ services:
     build:
       context: .
       dockerfile: anchor/Dockerfile
-      # Deploy the committed artifact instead of compiling Rust on every push.
-      # `anchor/scripts/build-artifacts.sh` is the (local) step that produces it.
-      target: prebuilt
+      # `deployer` compiles the program in this build and deploys the fresh .so.
+      # `prebuilt` ships the committed artifact and skips Rust — minutes faster
+      # per push, but it only ever deploys what is in anchor/artifacts.
+      #
+      # Default is compile, because a program change that never gets rebuilt is
+      # the failure this file exists to avoid. Set ANCHOR_BUILD_TARGET=prebuilt
+      # on the resource to go back to artifact deploys (then keep
+      # anchor/artifacts current with `bash anchor/scripts/build-artifacts.sh`;
+      # the prebuilt stage fails the build when the artifact is older than the
+      # sources).
+      target: ${ANCHOR_BUILD_TARGET:-deployer}
     depends_on:
       surfpool:
         condition: service_healthy
