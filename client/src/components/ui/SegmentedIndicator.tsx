@@ -6,6 +6,8 @@ import { useLayoutEffect, useRef } from "react";
  * `followHover` it also slides to whichever item the pointer is over, then
  * returns when the pointer leaves. Each move stretches it sideways and settles
  * back, so it reads as one blob travelling rather than a box teleporting.
+ * On touch and narrow screens it slides without the stretch: the nav scrolls
+ * sideways there, and the stretch would spill past its edge and shake it.
  *
  * It reads state from the DOM (aria-pressed, NavLink's `active` class), so the
  * group's own state handling stays as it is.
@@ -36,6 +38,7 @@ export function SlidingHighlight({
     const group = highlight?.parentElement;
     if (!highlight || !group) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const plainSlide = window.matchMedia("(hover: none), (max-width: 1000px)");
 
     let hovered: HTMLElement | null = null;
     let current: HTMLElement | null = null;
@@ -55,17 +58,26 @@ export function SlidingHighlight({
       highlight.style.height = `${target.offsetHeight}px`;
       highlight.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`;
       group.classList.add(groupClass);
-      if (moved && !reduceMotion.matches) {
+      if (moved && !reduceMotion.matches && !plainSlide.matches) {
         // The morph: stretch along the travel, squash across it, settle.
         highlight.animate(
           [{ scale: "1 1" }, { scale: "1.12 0.78", offset: 0.4 }, { scale: "1 1" }],
           { duration: 420, easing: "cubic-bezier(0.34, 1.4, 0.64, 1)" },
         );
       }
+      if (!hovered && group.scrollWidth > group.clientWidth) {
+        group.scrollTo({
+          left: target.offsetLeft - (group.clientWidth - target.offsetWidth) / 2,
+          behavior: reduceMotion.matches ? "auto" : "smooth",
+        });
+      }
       current = target;
     };
 
     const onOver = (event: PointerEvent) => {
+      // A tap fires over, leave, then click: following it would send the
+      // highlight to the link, back, and to the link again.
+      if (event.pointerType === "touch") return;
       const target = (event.target as Element | null)?.closest<HTMLElement>(item);
       if (!target || !group.contains(target) || target === hovered) return;
       hovered = target;
@@ -81,6 +93,9 @@ export function SlidingHighlight({
     changes.observe(group, { attributes: true, subtree: true, attributeFilter: ["aria-pressed", "aria-current"] });
     const resized = new ResizeObserver(place);
     resized.observe(group);
+    // The items too: the web font changes their width after the first measure
+    // without resizing a full-width group.
+    group.querySelectorAll(item).forEach((node) => resized.observe(node));
     if (followHover) {
       group.addEventListener("pointerover", onOver);
       group.addEventListener("pointerleave", onLeave);

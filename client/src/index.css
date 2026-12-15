@@ -4186,3 +4186,156 @@ button:focus-visible,
 .btn[aria-busy="true"]:disabled {
   opacity: 0.85;
 }
+
+/* ==========================================================================
+   Mobile and touch
+   ========================================================================== */
+
+@media (max-width: 1000px) {
+  /* The header is two rows here: brand and wallet, then the nav. Toasts and
+     the section anchors are placed from this. */
+  :root {
+    --topbar-height: 125px;
+  }
+
+  .nav {
+    overflow-y: hidden;
+  }
+
+  .nav a {
+    flex: none;
+  }
+}
+
+/* No overshoot where the nav can scroll; see SegmentedIndicator.tsx. */
+@media (hover: none), (max-width: 1000px) {
+  .sliding-highlight {
+    transition-duration: 0.28s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    gap: 10px 8px;
+  }
+
+  .brand {
+    gap: 8px;
+    font-size: 19px;
+  }
+
+  .brand__text small {
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .topbar__actions .btn--ghost {
+    padding-inline: 8px;
+  }
+
+  /* All four links fit from 360px up once the arrows go. */
+  .nav {
+    justify-content: space-between;
+    gap: 2px;
+    padding-inline: 8px;
+  }
+
+  .nav a {
+    padding: 9px 8px;
+    font-size: 13px;
+  }
+
+  .nav a .icon {
+    display: none;
+  }
+
+  .promo--side .promo__copy {
+    padding-bottom: 22px;
+  }
+
+  /* Separators mean nothing once the row wraps. */
+  .devtools > [aria-hidden] {
+    display: none;
+  }
+
+  .category-row__metrics .metric {
+    text-align: left;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal > .card__footer .btn {
+    flex: none;
+  }
+}
+
+/* Keeps the wallet controls beside the brand, so the header stays two rows. */
+@media (max-width: 350px) {
+  .topbar__actions .btn--ghost {
+    padding-inline: 2px;
+  }
+
+  .wallet-pill__check {
+    display: none;
+  }
+}
+
+.page-sub.mono,
+.page-sub .mono {
+  overflow-wrap: anywhere;
+}
+
+/* Padding enlarges the tap target; the margin keeps the layout where it was. */
+.back-link {
+  display: inline-block;
+  margin: -10px -10px -10px 0;
+  padding: 10px 10px 10px 0;
+}
+
+/* Touch has no hover, but a tap leaves :hover stuck on the element until the
+   next tap elsewhere, so hover motion would play late and stay put. */
+@media (hover: none) {
+  /* Safari zooms the page when a focused field is under 16px. */
+  .input input,
+  .select select,
+  .pick-row input {
+    font-size: 16px;
+  }
+
+  .category-row:hover,
+  .box-card:hover,
+  .box-card:hover .case-art,
+  .box-card:hover .box-card__media img,
+  .box-card:hover .box-card__tag,
+  .box-card:hover .box-card__foot .icon--arrowRight,
+  .sealed__case:hover,
+  .promo:hover .promo__art--main,
+  .promo:hover .promo__art--side,
+  .brand:hover .brand__mark,
+  .strip__item--link:hover .strip__icon,
+  :is(.btn, .sidebar-promo a, .strip__item--link):hover .icon--arrowRight,
+  :is(.nav a, .btn, .strip__item):hover .icon--arrowUpRight,
+  .btn:hover .icon--plus,
+  .btn:hover .icon--refresh {
+    transform: none;
+  }
+
+  .sealed__case:hover .case-art__coin:not(.case-art__coin--active) {
+    --lift: 0%;
+  }
+
+  .btn--primary:hover:not(:disabled)::after {
+    transform: translateX(-110%);
+    transition: none;
+  }
+
+  :is(.btn, .sidebar__link, .strip__item):hover :is(.icon--wallet, .icon--box, .icon--home, .icon--chain),
+  .brand:hover .brand__logo,
+  :is(.strip__item, .footer span):hover .icon--lock,
+  :is(.sidebar__link, .strip__item):hover .icon--clock {
+    animation: none;
+  }
+}

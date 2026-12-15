@@ -126,7 +126,7 @@ export function BoxDetailPage() {
     <div className="stack" style={{ gap: 22 }}>
       <div className="page-head" style={{ marginBottom: 0 }}>
         <div>
-          <Link to="/" className="dim small">
+          <Link to="/" className="back-link dim small">
             ← marketplace
           </Link>
           <h1 className="page-title" style={{ marginTop: 6 }}>
