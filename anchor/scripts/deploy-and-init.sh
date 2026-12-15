@@ -28,14 +28,32 @@ for key in provider.json backend-authority.json; do
 done
 
 mkdir -p target/deploy
+
+# The address this build answers to; the keypair below has to be it.
+DECLARED_HINT="$(grep -oE 'declare_id!\("[1-9A-HJ-NP-Za-km-z]+"\)' \
+  programs/twisted-mystery-box/src/lib.rs | head -1 | sed -E 's/.*"(.*)".*/\1/')"
 # The .so is compiled for one address, so the keypair has to match it — a fresh
 # keypair under a prebuilt artifact deploys bytecode that refuses every call.
 # The deployer's own volume is the home for it; the repo copy is a laptop
 # convenience and PROGRAM_KEYPAIR_JSON is for a host whose volume starts empty.
 PROGRAM_KEYPAIR="${PROGRAM_KEYPAIR:-target/deploy/${PROGRAM_NAME}-keypair.json}"
+
 if [ ! -f "$PROGRAM_KEYPAIR" ]; then
   if [ -n "${PROGRAM_KEYPAIR_JSON:-}" ]; then
-    printf '%s' "$PROGRAM_KEYPAIR_JSON" >"$PROGRAM_KEYPAIR"
+    # A PaaS may hand the value over quoted or with stray whitespace; the file
+    # `solana-keygen` reads must be the bare array.
+    CLEANED="$(printf '%s' "$PROGRAM_KEYPAIR_JSON" | tr -d '\r\n\t "')"
+    printf '%s\n' "$CLEANED" >"$PROGRAM_KEYPAIR"
+    if ! node -e '
+      const raw = require("node:fs").readFileSync(process.argv[1], "utf8");
+      const key = JSON.parse(raw);
+      if (!Array.isArray(key) || key.length !== 64) process.exit(1);
+    ' "$PROGRAM_KEYPAIR" 2>/dev/null; then
+      echo "[deploy] PROGRAM_KEYPAIR_JSON is not a 64-byte JSON keypair array." >&2
+      echo "[deploy] it must look like: [12,34,56,…] with 64 numbers — exactly the" >&2
+      echo "[deploy] contents of anchor/keys/tmb-keypair.json" >&2
+      exit 1
+    fi
   elif [ -f "$KEY_DIR/program.json" ]; then
     cp "$KEY_DIR/program.json" "$PROGRAM_KEYPAIR"
   elif [ -f keys/tmb-keypair.json ]; then
@@ -44,10 +62,14 @@ if [ ! -f "$PROGRAM_KEYPAIR" ]; then
 fi
 
 if [ ! -f "$PROGRAM_KEYPAIR" ]; then
-  echo "[deploy] no program keypair at $PROGRAM_KEYPAIR, $KEY_DIR/program.json or keys/tmb-keypair.json" >&2
-  echo "[deploy] the artifact is compiled for one address; set PROGRAM_KEYPAIR_JSON to the" >&2
-  echo "[deploy] 64-byte keypair it was built with (cat anchor/keys/tmb-keypair.json):" >&2
-  echo "[deploy]   PROGRAM_KEYPAIR_JSON='[1,2,…]'" >&2
+  echo "[deploy] no program keypair found. Looked at:" >&2
+  echo "[deploy]   \$PROGRAM_KEYPAIR_JSON (unset)" >&2
+  echo "[deploy]   $KEY_DIR/program.json" >&2
+  echo "[deploy]   keys/tmb-keypair.json (not in the image: it is gitignored)" >&2
+  echo "[deploy] the committed .so is compiled for $DECLARED_HINT and only deploys" >&2
+  echo "[deploy] under the keypair it was built with. Set PROGRAM_KEYPAIR_JSON in the" >&2
+  echo "[deploy] service environment to that keypair (one line, from your checkout):" >&2
+  echo "[deploy]   cat anchor/keys/tmb-keypair.json" >&2
   exit 1
 fi
 
@@ -56,8 +78,7 @@ if [ ! -f "$KEY_DIR/program.json" ]; then
   cp "$PROGRAM_KEYPAIR" "$KEY_DIR/program.json"
 fi
 
-DECLARED_ID="$(grep -oE 'declare_id!\("[1-9A-HJ-NP-Za-km-z]+"\)' \
-  programs/twisted-mystery-box/src/lib.rs | head -1 | sed -E 's/.*"(.*)".*/\1/')"
+DECLARED_ID="$DECLARED_HINT"
 KEYPAIR_ID="$(solana-keygen pubkey "$PROGRAM_KEYPAIR")"
 if [ "$DECLARED_ID" != "$KEYPAIR_ID" ]; then
   echo "[deploy] the program was compiled for $DECLARED_ID but this keypair is $KEYPAIR_ID" >&2
