@@ -1699,8 +1699,8 @@ button:focus-visible,
 
 .toast-stack {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  top: calc(var(--topbar-height) + 12px);
+  right: 16px;
   z-index: 90;
   display: flex;
   flex-direction: column;
@@ -3449,9 +3449,12 @@ button:focus-visible,
 
 .toast-stack {
   width: min(360px, calc(100vw - 32px));
+  /* The gaps between toasts must not swallow taps meant for the page. */
+  pointer-events: none;
 }
 
 .toast {
+  pointer-events: auto;
   position: relative;
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) auto;
@@ -4269,6 +4272,11 @@ button:focus-visible,
 
   .modal > .card__footer .btn {
     flex: none;
+  }
+
+  /* Only the newest toast: a stack would cover the controls under it. */
+  .toast:not(:last-child) {
+    display: none;
   }
 }
 
