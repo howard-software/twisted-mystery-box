@@ -106,10 +106,10 @@ keypair array — already funded with 50 SOL on the local validator:
 ──────────────────────────────────────────────────────────────────────────────
 ```
 
-Import the base58 key into Phantom / Backpack, point the wallet's RPC at
-`http://localhost:8899`, and the whole app works end to end from the browser. Solflare is
-deliberately left out of the connect modal: it resolves its own cluster and has no custom-RPC
-option, so it can only fail against a local validator.
+Import the base58 key into a wallet that can point at `http://localhost:8899` and the whole app
+works end to end from the browser. The connect modal itself offers **local wallets only**:
+browser extensions are disabled for now, because most of them resolve their own cluster and have
+no custom-RPC option, so they can only fail against a local validator.
 
 The easier path is the connect modal's **local wallets**: "Create a local wallet" mints an ed25519
 keypair in the browser, funds it from Surfpool (10 SOL), and keeps it in `localStorage` under

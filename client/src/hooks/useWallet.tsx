@@ -10,10 +10,8 @@ import {
 import {
   canSignTransactions,
   connectWallet,
-  listWallets,
   signMessage as signMessageWithWallet,
   signTransaction as signTransactionWithWallet,
-  subscribeToWallets,
   type UiAccount,
   type UiWallet,
 } from "../lib/walletStandard";
@@ -31,17 +29,12 @@ import {
 const WALLET_KEY = "tmb.wallet";
 const ACCOUNT_KEY = "tmb.account";
 
-/**
- * Extensions that cannot work against a local validator: Solflare resolves its
- * own cluster and has no custom-RPC option, so it only ever produces "wrong
- * cluster" signing errors here. Hidden rather than shown and broken — use a
- * local wallet instead.
- */
-const HIDDEN_WALLETS = [/^solflare$/i];
-
-function visibleWallets(all: UiWallet[]): UiWallet[] {
-  return all.filter((wallet) => !HIDDEN_WALLETS.some((pattern) => pattern.test(wallet.name)));
-}
+// Browser-extension wallets are deliberately not offered: extensions resolve
+// their own cluster and cannot sign against Surfpool's local validator, so they
+// only ever produced "wrong cluster" errors here. The context exposes local test
+// wallets only; to bring extensions back, restore the listWallets() /
+// subscribeToWallets() wiring in WalletProvider and the "Browser wallets"
+// section of the connect modal.
 
 interface WalletContextValue {
   wallets: UiWallet[];
@@ -63,24 +56,15 @@ interface WalletContextValue {
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [extensionWallets, setExtensionWallets] = useState<UiWallet[]>(() =>
-    visibleWallets(listWallets()),
-  );
   const [localWallets, setLocalWallets] = useState<LocalWalletRecord[]>(() => listLocalWallets());
   const [wallet, setWallet] = useState<UiWallet | null>(null);
   const [account, setAccount] = useState<UiAccount | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const update = () => setExtensionWallets(visibleWallets(listWallets()));
-    return subscribeToWallets(update);
-  }, []);
-
-  // Local wallets come first: this build is meant to be driven by them.
   const wallets = useMemo<UiWallet[]>(
-    () => [...localWallets.map(localWalletUi), ...extensionWallets],
-    [localWallets, extensionWallets],
+    () => localWallets.map(localWalletUi),
+    [localWallets],
   );
 
   // Restore a previous session when the wallet still exposes the same account.

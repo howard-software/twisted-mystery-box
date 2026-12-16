@@ -39,15 +39,9 @@ export function WalletConnectButton() {
     window.setTimeout(() => setFresh(false), 2400);
   };
 
-  // `wallets` is local wallets first, then extensions. Subtract the local ones
-  // to get the extensions (Solflare is filtered out upstream).
-  const localNames = new Set(localWallets.map((record) => record.label));
-  const extensionWallets = wallets.filter((candidate) => !localNames.has(candidate.name));
-  const localUiWallets = new Map(
-    wallets
-      .filter((candidate) => localNames.has(candidate.name))
-      .map((candidate) => [candidate.name, candidate]),
-  );
+  // Only local wallets reach this component; the provider no longer lists
+  // browser extensions, which cannot sign against the local validator.
+  const localUiWallets = new Map(wallets.map((candidate) => [candidate.name, candidate]));
 
   const handleConnect = async (candidate: UiWallet) => {
     setPending(candidate.name);
@@ -114,9 +108,9 @@ export function WalletConnectButton() {
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Connect a wallet">
         <p className="muted small" style={{ marginBottom: 16 }}>
-          Local wallets are generated in this browser, funded from Surfpool and kept in
+          Wallets are generated in this browser, funded from Surfpool and kept in
           localStorage. They sign against <span className="mono">{RPC_URL}</span>, so no
-          extension is needed.
+          browser extension is needed.
         </p>
 
         <div className="stack" style={{ gap: 10 }}>
@@ -176,41 +170,6 @@ export function WalletConnectButton() {
             </Button>
           )}
         </div>
-
-        {extensionWallets.length > 0 ? (
-          <>
-            <p className="muted small" style={{ margin: "18px 0 8px" }}>
-              Browser wallets
-            </p>
-            <div className="stack" style={{ gap: 10 }}>
-              {extensionWallets.map((candidate) => (
-                <button
-                  key={`${candidate.name}-${candidate.version ?? "0"}`}
-                  className="bid-row"
-                  style={{ width: "100%", background: "none", cursor: "pointer" }}
-                  onClick={() => void handleConnect(candidate)}
-                  disabled={Boolean(pending)}
-                >
-                  <span className="row">
-                    {candidate.icon ? (
-                      <img
-                        src={candidate.icon}
-                        alt=""
-                        width={24}
-                        height={24}
-                        style={{ borderRadius: 0 }}
-                      />
-                    ) : null}
-                    <span style={{ fontWeight: 600 }}>{candidate.name}</span>
-                  </span>
-                  <span className="dim small">
-                    {pending === candidate.name ? "connecting…" : "connect"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
 
         {error ? (
           <p className="small" style={{ color: "var(--red)", marginTop: 14 }}>
