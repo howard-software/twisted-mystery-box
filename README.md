@@ -21,6 +21,9 @@ external oracle required.
 The screenshots are taken against the local stack with a seeded box; the numbers move because the
 demo clock runs.
 
+A full static project showcase — walkthrough gallery captured from the hosted demo, architecture,
+API reference and deployment notes — lives in [`showcase/index.html`](showcase/index.html).
+
 ---
 
 ## Setup

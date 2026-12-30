@@ -1,0 +1,1234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Twisted Mystery Box — gamified token streaming and NFT marketplace on Solana. A static showcase of the architecture, on-chain program, API and live demo flow."
+    />
+    <title>Twisted Mystery Box — project showcase</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Crect width=%2724%27 height=%2724%27 rx=%275%27 fill=%27%23c5f24a%27/%3E%3Cpath d=%27M12 5 5 9v6l7 4 7-4V9l-7-4Zm0 2.2 4.4 2.5L12 12.2 7.6 9.7 12 7.2Zm-5 4.3 4 2.3v4.7l-4-2.3v-4.7Zm6 7v-4.7l4-2.3v4.7l-4 2.3Z%27 fill=%27%230b1104%27/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap topbar__inner">
+        <a class="brand" href="#top" aria-label="Twisted Mystery Box home">
+          <span class="brand__mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+              <path d="m3.3 7 8.7 5 8.7-5" />
+              <path d="M12 22V12" />
+            </svg>
+          </span>
+          <span class="brand__text">
+            Twisted
+            <small>mystery box</small>
+          </span>
+        </a>
+
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav">Menu</button>
+
+        <nav class="topnav" id="topnav" aria-label="Section navigation">
+          <a href="#overview">Overview</a>
+          <a href="#walkthrough">Walkthrough</a>
+          <a href="#flows">Flows</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#onchain">On-chain</a>
+          <a href="#api">API</a>
+          <a href="#deploy">Run &amp; deploy</a>
+        </nav>
+
+        <span class="topbar__badge">Hackathon build · archive</span>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ================================================================ -->
+      <!-- Hero                                                              -->
+      <!-- ================================================================ -->
+      <section class="hero">
+        <div class="wrap hero__grid">
+          <div>
+            <span class="eyebrow">Solana · Anchor · Bun · React · Surfpool</span>
+            <h1>Weighted boxes that <em>twist as they unlock</em>.</h1>
+            <p class="hero__lead">
+              Fund a Mystery Box with SOL, get a randomly weighted box of 3–4 liquid SPL tokens
+              from a CoinGecko category, and receive a Token-2022 NFT whose vault unlocks on its
+              own seeded schedule from the moment it is minted. Claim what has vested, or bid for
+              the whole box.
+            </p>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="#walkthrough">
+                See the live walkthrough
+                <span aria-hidden="true">→</span>
+              </a>
+              <a class="btn" href="#architecture">Explore the architecture</a>
+              <a class="btn" href="https://github.com/howard-software/twisted-mystery-box" target="_blank" rel="noreferrer">
+                Source on GitHub
+              </a>
+            </div>
+            <ul class="hero__meta">
+              <li>v0.1.0</li>
+              <li>Program 9vSv…dPLjU</li>
+              <li>localnet · mainnet fork</li>
+              <li>no real funds</li>
+            </ul>
+          </div>
+
+          <div class="hero__shot">
+            <div class="shot-frame">
+              <img
+                src="assets/01-marketplace.png"
+                alt="Marketplace overview showing the hero, recent activity, chain clock and box grid"
+                width="1440"
+                height="1000"
+              />
+            </div>
+            <p class="hero__caption">Marketplace · live build at twistedbox.app, captured before shutdown</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Stats                                                             -->
+      <!-- ================================================================ -->
+      <section class="section section--tight" aria-label="Project at a glance">
+        <div class="wrap">
+          <div class="stats">
+            <div class="stat">
+              <div class="stat__value"><span>~19.4k</span> LOC</div>
+              <div class="stat__label">TypeScript, Rust &amp; CSS across 95 source files</div>
+            </div>
+            <div class="stat">
+              <div class="stat__value"><span>6</span> instructions</div>
+              <div class="stat__label">Anchor program: config, boxes, vesting, bids</div>
+            </div>
+            <div class="stat">
+              <div class="stat__value"><span>5</span> screens</div>
+              <div class="stat__label">Marketplace, Create, Box detail, Wallet, Blockchain</div>
+            </div>
+            <div class="stat">
+              <div class="stat__value"><span>20</span> API routes</div>
+              <div class="stat__label">Hono + Bun, from SIWS auth to generated box art</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Overview                                                          -->
+      <!-- ================================================================ -->
+      <section class="section" id="overview">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">What lives in the repo</span>
+              <h2>One product, end to end on a local chain</h2>
+            </div>
+            <p>
+              A complete monorepo: Anchor program, shared Borsh/instruction SDK, Bun API, React
+              client, Docker stack, Coolify deployment and a smoke test that drives the whole flow.
+            </p>
+          </div>
+
+          <div class="cards">
+            <article class="card">
+              <div class="card__icon" aria-hidden="true">◈</div>
+              <h3>Weighted category boxes</h3>
+              <p>
+                Every CoinGecko category is ranked by 24h change and exposes its tradable Solana
+                tokens with the community “will it go up?” vote. The backend rolls 3–4 mints with
+                random, liquidity, market-cap or sentiment weighting and a 40% ceiling per name.
+              </p>
+              <div class="card__meta">
+                <span class="pill pill--lime">3–4 tokens</span>
+                <span class="pill">4 strategies</span>
+                <span class="pill">40% cap</span>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__icon" aria-hidden="true">✳</div>
+              <h3>Seeded vesting curves</h3>
+              <p>
+                Every box stores a 32-byte seed. Each token derives its own five-segment schedule
+                from <code>sha256(seed ‖ index)</code> — front-loaded, back-loaded, or flat then
+                bursting. Monotonic by construction, ending exactly at the supply.
+              </p>
+              <div class="card__meta">
+                <span class="pill pill--cyan">curves.rs</span>
+                <span class="pill">shared mirror</span>
+                <span class="pill">unit tested</span>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__icon" aria-hidden="true">◇</div>
+              <h3>Token-2022 box NFT</h3>
+              <p>
+                <code>create_box</code> mints a plain Token-2022 NFT to the buyer, moves the priced
+                basket into vault ATAs owned by <code>BoxState</code>, and records the value,
+                duration, start timestamp and seed on-chain.
+              </p>
+              <div class="card__meta">
+                <span class="pill">1-of-1 supply</span>
+                <span class="pill">PDA vaults</span>
+                <span class="pill pill--amber">backend co-signs</span>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__icon" aria-hidden="true">✦</div>
+              <h3>Custom boxes &amp; token research</h3>
+              <p>
+                Build your own box from the cached Jupiter verified list: 3–4 tokens, a euro amount
+                each. Clicking any token opens CoinGecko’s record in euro — performance windows,
+                market cap, volume, ATH — or says when it matched by ticker.
+              </p>
+              <div class="card__meta">
+                <span class="pill">Jupiter picker</span>
+                <span class="pill">CoinGecko popover</span>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__icon" aria-hidden="true">⇄</div>
+              <h3>On-chain bids &amp; escrow</h3>
+              <p>
+                Bids are entered in euro and escrowed as SOL in a per-bidder PDA. The owner
+                accepts one bid (NFT to bidder, escrow to seller), bidders cancel for an instant
+                refund, and new bids surface in a banner tracked by slot.
+              </p>
+              <div class="card__meta">
+                <span class="pill">place_bid</span>
+                <span class="pill">accept_bid</span>
+                <span class="pill">cancel_bid</span>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__icon" aria-hidden="true">⌘</div>
+              <h3>Browser wallets, SIWS, readable tx</h3>
+              <p>
+                Create an ed25519 wallet in the browser, funded from the Surfpool faucet. Sign-In
+                With Solana uses a CAIP-122 challenge verified with Ed25519 and a JWT. Every
+                signature opens a decoded confirmation with instructions, fee and signers.
+              </p>
+              <div class="card__meta">
+                <span class="pill">WebCrypto</span>
+                <span class="pill">CAIP-122</span>
+                <span class="pill pill--cyan">no extension needed</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Walkthrough                                                       -->
+      <!-- ================================================================ -->
+      <section class="section" id="walkthrough">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">Live walkthrough</span>
+              <h2>The whole product, screen by screen</h2>
+            </div>
+            <p>
+              Captured while running a real wallet, roll, mint, box view and bid against the hosted
+              demo. Click any screenshot to open it full size.
+            </p>
+          </div>
+
+          <p class="gallery-note">
+            <span aria-hidden="true">ⓘ</span>
+            <span>
+              The hosted demo ran with <code>SWAP_PROVIDER=mock</code>, so the box contents in these
+              screenshots are throwaway SPL mints; category data, logos, prices, sentiment and
+              charts all came from the live CoinGecko integration. The chain clock shows the
+              accelerated demo time.
+            </span>
+          </p>
+
+          <div class="walkthrough">
+            <!-- 1. Marketplace -->
+            <div class="phase">
+              <div class="phase__aside">
+                <span class="phase__num">01 / MARKETPLACE</span>
+                <h3>Browse, price and watch the chain</h3>
+                <p>
+                  The overview opens with the pitch, a live activity strip, the validator’s Clock
+                  sysvar, and a filterable/sortable box grid. A box detail page shows the open case
+                  with each token’s share and unlock progress.
+                </p>
+              </div>
+
+              <div class="gallery">
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/01-marketplace.png" data-title="Marketplace overview" data-caption="Hero, activity strip, chain clock and the marketplace grid.">
+                    <img src="assets/01-marketplace.png" alt="Marketplace overview" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Overview, chain clock &amp; activity strip</strong>
+                    <span>Boxes minted, escrowed value, top bids and the latest boxes sit beside the chain’s own time.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/17-marketplace-boxes.png" data-title="Marketplace grid" data-caption="Filter by All / My boxes, sort by newest, value, unlocked or bids.">
+                    <img src="assets/17-marketplace-boxes.png" alt="Marketplace box cards" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>The box market</strong>
+                    <span>Generated case art, per-token unlock bars, current value, duration, bids and “minted … ago”.</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <!-- 2. Create -->
+            <div class="phase">
+              <div class="phase__aside">
+                <span class="phase__num">02 / CREATE</span>
+                <h3>Pick a category or build your own</h3>
+                <p>
+                  Categories are listed by 24h market-cap change. Opening one shows its market
+                  stats and the tradable Solana tokens it could contain, with sentiment bars and
+                  euro prices. A custom modal swaps the category list for a Jupiter token picker.
+                </p>
+              </div>
+
+              <div class="gallery">
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/02-create.png" data-title="Create box — categories" data-caption="CoinGecko categories ranked by 24h market-cap change.">
+                    <img src="assets/02-create.png" alt="Create box category list" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Create box landing</strong>
+                    <span>Searchable category list plus the custom-box builder entry point.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/03-category-modal.png" data-title="Category detail & roll controls" data-caption="Meme category: market stats, 42 tradable tokens, sentiment bars and funding form.">
+                    <img src="assets/03-category-modal.png" alt="Meme category modal with tradable tokens and sentiment bars" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Category detail &amp; roll controls</strong>
+                    <span>Market cap, volume, possible contents, sentiment vote, box name, EUR value, vesting window and selection strategy.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/04-custom-box.png" data-title="Custom box builder" data-caption="Pick 3–4 verified tokens and set a euro amount behind each one.">
+                    <img src="assets/04-custom-box.png" alt="Custom box builder with three selected tokens" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Custom box builder</strong>
+                    <span>Search Jupiter’s verified token list; each leg gets its own euro amount, which sets both value and weight.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/05-token-popover.png" data-title="Token detail popover" data-caption="CoinGecko token profile in euro with performance windows, market cap and ATH.">
+                    <img src="assets/05-token-popover.png" alt="CoinGecko token details popover" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Token research popover</strong>
+                    <span>Price in euro with USD beside it, 1h/24h/7d/30d/1y performance, market cap, volume, range and ATH.</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <!-- 3. Roll & mint -->
+            <div class="phase">
+              <div class="phase__aside">
+                <span class="phase__num">03 / ROLL &amp; MINT</span>
+                <h3>Roll, sign in, approve each transaction</h3>
+                <p>
+                  The backend rolls the weighted basket, prices each leg and returns a transaction
+                  sequence. The browser signs one setup transaction per token, then the
+                  co-signed <code>create_box</code>. Local wallets confirm through a decoded
+                  dialog, not a browser popup.
+                </p>
+              </div>
+
+              <div class="gallery">
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/06-roll-stage.png" data-title="Roll stage" data-caption="Reels spin through possible tokens before revealing the rolled box.">
+                    <img src="assets/06-roll-stage.png" alt="Roll stage animation" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Roll stage</strong>
+                    <span>Reels spin across the category’s tokens before the result lands.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/07-rolled-box.png" data-title="Rolled box" data-caption="Four tokens, visible weights, reroll counter and the Sign & mint action.">
+                    <img src="assets/07-rolled-box.png" alt="Rolled box showing tokens and weights" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Rolled box &amp; weights</strong>
+                    <span>Every token, amount, weight, leg value and the reroll counter are visible before signing.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/08-siws.png" data-title="Sign in with Solana" data-caption="CAIP-122 challenge signed in the browser with Ed25519.">
+                    <img src="assets/08-siws.png" alt="Sign in with local wallet dialog" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Sign-In With Solana</strong>
+                    <span>A CAIP-122 challenge proves wallet ownership; no transaction, no fee.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/09-confirm-tx.png" data-title="Confirm transaction" data-caption="Decoded setup transaction: instructions, rent, fee and signer count.">
+                    <img src="assets/09-confirm-tx.png" alt="Decoded transaction confirmation dialog" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Decoded transaction confirmation</strong>
+                    <span>Setup 1 of 5 · create a token mint · 5 instructions · fee 0.00001 SOL · 2 signers.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/11-minted.png" data-title="Box minted" data-caption="The minted panel confirms the box name, tokens and next step.">
+                    <img src="assets/11-minted.png" alt="Box minted confirmation panel" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Box minted</strong>
+                    <span>After all signatures confirm: the box name and tokens are on-chain and the unlock clock has started.</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <!-- 4. Detail -->
+            <div class="phase">
+              <div class="phase__aside">
+                <span class="phase__num">04 / BOX DETAIL</span>
+                <h3>Allocation and one curve per token</h3>
+                <p>
+                  The detail page is public from mint: generated case art, coin legend, funded
+                  value, token allocation, per-token unlock charts, owner harvest action and the
+                  bid panel. Curves are recomputed in the browser from the on-chain seed.
+                </p>
+              </div>
+
+              <div class="gallery">
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/12-box-detail.png" data-title="Box detail" data-caption="Owner view right after mint: case art, token legend, owner actions and bid panel.">
+                    <img src="assets/12-box-detail.png" alt="Box detail page for Hackathon Demo Box" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Box detail &amp; owner actions</strong>
+                    <span>Generated case art with token logos, legend percentages, funded value and the harvest action.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot shot--natural">
+                  <button type="button" data-lightbox="assets/13-box-curves.png" data-title="Token allocation &amp; unlock schedule" data-caption="Each token has its own seeded curve, drawn from shared/src/vesting.ts.">
+                    <img src="assets/13-box-curves.png" alt="Token allocation and unlock schedule charts" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Allocation &amp; unlock schedule</strong>
+                    <span>Five-segment seeded curves per token, with the dashed since-harvest line on claims.</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <!-- 5. Bids -->
+            <div class="phase">
+              <div class="phase__aside">
+                <span class="phase__num">05 / BIDS</span>
+                <h3>Escrowed offers in euro, settled in SOL</h3>
+                <p>
+                  The bid form converts euro to SOL at the live rate and escrows it in a
+                  per-bidder PDA. The owner can accept, the bidder can cancel, and outbidding
+                  refunds the difference automatically.
+                </p>
+              </div>
+
+              <div class="gallery">
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/10-confirm-bid.png" data-title="Confirm bid" data-caption="Place a bid transaction showing the SOL escrow and fee.">
+                    <img src="assets/10-confirm-bid.png" alt="Bid confirmation dialog" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Confirm a bid</strong>
+                    <span>“Place a bid · 0.0357 SOL escrowed until the owner accepts or you cancel.”</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/14-bids.png" data-title="Offers list" data-caption="Active bid with TOP/YOU tags, slot reference and Cancel action.">
+                    <img src="assets/14-bids.png" alt="Offers list with an active bid" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Live offers</strong>
+                    <span>Active bids show euro, SOL, slot and bidder tags; the owner sees Accept, the bidder sees Cancel.</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <!-- 6. Wallet & chain -->
+            <div class="phase">
+              <div class="phase__aside">
+                <span class="phase__num">06 / WALLET &amp; CHAIN</span>
+                <h3>Browser wallet and validator visibility</h3>
+                <p>
+                  The wallet page resolves NFTs from Metaplex or Token-2022 metadata, adds box
+                  records and token balances. The Blockchain page reads slot, epoch, TPS, fees,
+                  version and the last dozen program transactions every 6 seconds.
+                </p>
+              </div>
+
+              <div class="gallery">
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/18-connect-wallet.png" data-title="Connect a wallet" data-caption="Create an ed25519 wallet in the browser, funded from the Surfpool faucet.">
+                    <img src="assets/18-connect-wallet.png" alt="Connect a wallet modal" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>Connect / create a wallet</strong>
+                    <span>Keys live in localStorage, are funded from the faucet and sign against the same-origin <code>/rpc</code>.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/15-wallet.png" data-title="My wallet" data-caption="Wallet snapshot with SOL balance, NFTs, token accounts and boxes.">
+                    <img src="assets/15-wallet.png" alt="Wallet page showing balance and minted box NFT" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>My wallet</strong>
+                    <span>SOL balance, NFTs with generated box art, token accounts and mystery-box count.</span>
+                  </figcaption>
+                </figure>
+
+                <figure class="shot">
+                  <button type="button" data-lightbox="assets/16-blockchain.png" data-title="Blockchain" data-caption="Validator stats, deployment facts and the latest program transactions.">
+                    <img src="assets/16-blockchain.png" alt="Blockchain page with chain stats and recent program transactions" loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <strong>The chain</strong>
+                    <span>Slot, epoch, TPS, priority fee, node version, app stats and recent program transactions.</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Flows                                                             -->
+      <!-- ================================================================ -->
+      <section class="section" id="flows">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">Core mechanics</span>
+              <h2>How the flows actually work</h2>
+            </div>
+            <p>
+              The interesting parts are the transaction assembly, the seeded curves and the
+              account constraints that keep escrow and bids on-chain.
+            </p>
+          </div>
+
+          <div class="flow-grid">
+            <article class="flow">
+              <h3><span class="dot" aria-hidden="true"></span> Creating a box</h3>
+              <ol>
+                <li><strong>Pick a category or tokens.</strong> The UI shows category stats, tradable Solana mints and sentiment; custom boxes pick 3–4 mints with per-leg euro amounts.</li>
+                <li><strong>Roll on the server.</strong> <code>POST /api/boxes/plan</code> chooses 3–4 mints by strategy, splits the SOL, quotes each leg and rolls the 32-byte seed.</li>
+                <li><strong>Build the transaction sequence.</strong> One swap per token (Jupiter or mock), one vault-ATA transaction, then the backend co-signed <code>create_box</code>.</li>
+                <li><strong>Sign and send in order.</strong> Each setup transaction is simulated first so a failure names the instruction and its logs; the browser adds the mint signature to the final step.</li>
+                <li><strong>Confirm.</strong> The box appears in the marketplace and wallet; the unlock clock starts at the on-chain <code>start_ts</code>.</li>
+              </ol>
+            </article>
+
+            <article class="flow">
+              <h3><span class="dot" aria-hidden="true"></span> The twist: seeded vesting</h3>
+              <p>
+                There is no linear schedule and no separate reveal step. The seed is rolled when
+                the box is priced and committed in <code>BoxState.seed</code>.
+              </p>
+              <p>
+                Each token derives its schedule from <code>sha256(seed ‖ index)</code>: five seeded
+                segments joined with straight lines. Segment durations run 1–9 units of the
+                window; segment amounts 0–9 units of the supply. A curve can be front-loaded,
+                back-loaded, or hold flat and then burst.
+              </p>
+              <p>
+                <code>anchor/.../curves.rs</code> is authoritative and unit-tested for monotonicity,
+                both endpoints, per-token variety and non-linearity.
+                <code>shared/src/vesting.ts</code> mirrors it bit-for-bit with <code>BigInt</code>,
+                powering the API’s <code>unlockedFraction</code> and the detail chart.
+              </p>
+            </article>
+
+            <article class="flow">
+              <h3><span class="dot" aria-hidden="true"></span> Harvesting</h3>
+              <p>
+                <code>claim_vested</code> walks every token, recomputes its curve on-chain and
+                transfers whatever vested since the last claim. Curves are monotonic, so claimable
+                amounts only grow and a fully elapsed box is fully claimable.
+              </p>
+              <p>
+                A box bought through a bid is owned by a wallet that may never have held the
+                basket, so the client’s harvest instruction creates any missing token accounts in
+                the same transaction. The smoke test covers that exact path.
+              </p>
+            </article>
+
+            <article class="flow">
+              <h3><span class="dot" aria-hidden="true"></span> Marketplace &amp; bids</h3>
+              <p>
+                Every box can be bid on. Bids are entered in euro and escrowed as the SOL
+                equivalent in a per-bidder <code>BidState</code> PDA.
+              </p>
+              <p>
+                The owner accepts (NFT moves to the bidder, escrow to the seller, bid PDA closes);
+                a bidder cancels for an instant refund. Outbidding yourself refunds the difference.
+                The client tracks new bids by on-chain slot in a banner, so nothing is missed
+                across reloads.
+              </p>
+            </article>
+
+            <article class="flow">
+              <h3><span class="dot" aria-hidden="true"></span> Auth: Sign-In With Solana</h3>
+              <p>
+                <code>GET /api/auth/nonce?wallet=…</code> issues a CAIP-122 challenge; the browser
+                signs it with Ed25519 (WebCrypto for local wallets); <code>POST /api/auth/verify</code>
+                checks the signature with <code>@solana/keys</code> and returns a JWT.
+              </p>
+              <p>
+                The JWT lets the backend co-sign <code>create_box</code> and gate plan/finalize.
+                Local wallets show a message dialog; hosted HTTPS is required because WebCrypto
+                only exposes <code>crypto.subtle</code> in a secure context.
+              </p>
+            </article>
+
+            <article class="flow">
+              <h3><span class="dot" aria-hidden="true"></span> Prices, metadata &amp; artwork</h3>
+              <p>
+                CoinGecko supplies categories, markets, mint catalogues, SOL/EUR, token prices and
+                community votes, cached for 10 minutes (prices 60s) with a warm loop and a static
+                fallback dataset labelled “offline”.
+              </p>
+              <p>
+                Box mints carry no metadata, so the API generates an SVG case from the tokens and
+                seed at <code>/api/boxes/:nftMint/image.svg</code>. The wallet card and detail page
+                load it directly: no IPFS pin to lose, and the art cannot disagree with the box.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Architecture                                                      -->
+      <!-- ================================================================ -->
+      <section class="section" id="architecture">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">Architecture</span>
+              <h2>A small monorepo with one shared source of truth</h2>
+            </div>
+            <p>
+              No <code>@solana/web3.js</code>: instruction encoders, Borsh decoders, PDA helpers and
+              vesting math live in <code>shared/</code> and are imported by both server and client.
+            </p>
+          </div>
+
+          <div class="arch">
+            <div class="arch-diagram" aria-label="Request path through the stack">
+              <div class="arch-node arch-node--accent">
+                <span class="arch-node__icon">UI</span>
+                <div>
+                  <strong>React 19 + Vite client</strong>
+                  <span>Marketplace · Create · Box detail · Wallet · Blockchain</span>
+                </div>
+              </div>
+              <div class="arch-arrow"><span>/api</span><span>/rpc</span></div>
+              <div class="arch-node">
+                <span class="arch-node__icon">API</span>
+                <div>
+                  <strong>Bun + Hono API</strong>
+                  <span>SIWS · plans · co-signing · CoinGecko/Jupiter services · SVG art</span>
+                </div>
+              </div>
+              <div class="arch-arrow"><span>RPC</span><span>/api/boxes/plan</span></div>
+              <div class="arch-node">
+                <span class="arch-node__icon">⛓</span>
+                <div>
+                  <strong>Anchor program</strong>
+                  <span>9vSvZpgxyPmox8WnyKYSD9GneWqt7HtgEx28hAtdPLjU · GlobalConfig / BoxState / BidState</span>
+                </div>
+              </div>
+              <div class="arch-arrow"><span>forks mainnet</span><span>Clock sysvar</span></div>
+              <div class="arch-node">
+                <span class="arch-node__icon">S</span>
+                <div>
+                  <strong>Surfpool validator</strong>
+                  <span>In-memory mainnet fork · JIT account + DEX cloning · demo time travel</span>
+                </div>
+              </div>
+            </div>
+
+            <pre class="tree" aria-label="Repository layout"><span class="t-lime">twisted-mystery-box/</span>
+├── <span class="t-cyan">anchor/</span>                    Anchor 1.0.2 program
+│   ├── programs/twisted-mystery-box/src/
+│   │   ├── lib.rs           instructions + contexts
+│   │   ├── state.rs         GlobalConfig / BoxState / BidState
+│   │   ├── curves.rs        vesting math (unit tested)
+│   │   └── errors.rs
+│   ├── scripts/             build artifacts / deploy helpers
+│   └── artifacts/           pinned .so + IDL + manifest
+├── <span class="t-cyan">shared/</span>                    imported by server + client
+│   └── src/
+│       ├── program.ts       encoders, decoders, PDA helpers
+│       └── vesting.ts       1:1 mirror of curves.rs
+├── <span class="t-cyan">server/</span>                    Bun + Hono, stateless
+│   └── src/
+│       ├── auth/siws.ts     CAIP-122 → Ed25519 → JWT
+│       ├── services/        coingecko, jupiter, plans,
+│       │                    marketplace index, box art, cache
+│       └── bootstrap/       funded test wallet banner
+├── <span class="t-cyan">client/</span>                    React 19 + Vite + Recharts
+│   └── src/
+│       ├── pages/           5 screens
+│       ├── components/      box, marketplace, wallet, ui
+│       ├── hooks/           wallet, auth, signing, boxes
+│       └── lib/             api, solana, builder, harvest
+├── <span class="t-cyan">deploy/</span>                    gateway, nginx, Caddy,
+│                            Dockerfile, demo clock
+├── docker-compose.yml       laptop stack: surfpool, deployer, API, client
+├── docker-compose.demo.yml  public demo with gateway + Caddy
+├── docker-compose.coolify.yml  self-contained PaaS stack
+├── docs/                    screenshots, notes
+├── showcase/                this static page
+├── PLAN.md / POTENTIAL_ISSUES.md
+└── README.md</pre>
+          </div>
+
+          <div class="split" style="margin-top: 16px">
+            <div class="code-card">
+              <div class="code-card__head">
+                <span>Stack</span>
+                <span class="mono-dim">workspaces: shared · server · client</span>
+              </div>
+              <pre><span class="k">Program</span>   Rust · Anchor 1.0.2 · Token-2022
+<span class="k">Chain</span>     Surfpool local validator, mainnet fork
+<span class="k">Server</span>    Bun · Hono · Zod-free typed TS · jose JWT
+<span class="k">Client</span>    React 19 · Vite 6 · React Router 7 · Recharts
+<span class="k">Solana</span>    @solana/kit 8.6 · @solana-program/* packages
+<span class="k">Data</span>      CoinGecko (categories, prices, votes)
+          Jupiter (quotes, swaps, verified list)
+<span class="k">Deploy</span>    Docker Compose · nginx · Caddy · Coolify
+<span class="k">Tests</span>     curves.rs unit tests · plannedBox.test.ts · smoke.ts</pre>
+            </div>
+
+            <div class="stack-list">
+              <div class="stack-item">
+                <span class="stack-item__dot" aria-hidden="true"></span>
+                <div>
+                  <strong>On-chain first</strong>
+                  <p>Box composition, escrow, vesting state and bids live in PDAs. The backend holds only short-lived caches (plans, nonces, prices) and the JWT secret.</p>
+                </div>
+              </div>
+              <div class="stack-item">
+                <span class="stack-item__dot" aria-hidden="true"></span>
+                <div>
+                  <strong>Two signers for create_box</strong>
+                  <p>The user pays and receives; the backend authority co-signs so a box can only exist with contents the backend priced. The backend never holds user funds.</p>
+                </div>
+              </div>
+              <div class="stack-item">
+                <span class="stack-item__dot" aria-hidden="true"></span>
+                <div>
+                  <strong>Curves computed twice on purpose</strong>
+                  <p><code>curves.rs</code> is authoritative; the shared TS mirror lets the chart draw before any tokens move. Both are kept in lockstep.</p>
+                </div>
+              </div>
+              <div class="stack-item">
+                <span class="stack-item__dot" aria-hidden="true"></span>
+                <div>
+                  <strong>One transaction per leg</strong>
+                  <p>A v0 message is capped at 64 accounts and three Jupiter routes need more, so <code>prepare</code> returns a sequence: swap legs, vault ATAs, then co-signed <code>create_box</code>.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- On-chain                                                          -->
+      <!-- ================================================================ -->
+      <section class="section" id="onchain">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">On-chain program</span>
+              <h2>Accounts, instructions and the three extensions</h2>
+            </div>
+            <p>
+              Program ID <code>9vSvZpgxyPmox8WnyKYSD9GneWqt7HtgEx28hAtdPLjU</code>. All accounts are
+              PDAs; there is no database of record.
+            </p>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <h3 style="margin: 0 0 10px; font-size: 14px">Accounts</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Account</th><th>Seeds</th><th>Holds</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>GlobalConfig</td>
+                      <td>[b"config"]</td>
+                      <td>Admin and backend authority.</td>
+                    </tr>
+                    <tr>
+                      <td>BoxState</td>
+                      <td>[b"box", nft_mint]</td>
+                      <td>Owner, category, value, duration, start_ts, 32-byte seed, token vaults.</td>
+                    </tr>
+                    <tr>
+                      <td>BidState</td>
+                      <td>[b"bid", nft_mint, bidder]</td>
+                      <td>Escrows one bidder’s SOL until accepted or cancelled.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h3 style="margin: 22px 0 10px; font-size: 14px">Extensions beyond the written spec</h3>
+              <div class="stack-list">
+                <div class="stack-item">
+                  <span class="stack-item__dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>BoxState.value_usd_cents</strong>
+                    <p>The funded value in euro cents, so a box can be priced without re-deriving it from tokens.</p>
+                  </div>
+                </div>
+                <div class="stack-item">
+                  <span class="stack-item__dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>BoxState.seed</strong>
+                    <p>The 32-byte seed every token’s schedule derives from, fixed for the box’s life.</p>
+                  </div>
+                </div>
+                <div class="stack-item">
+                  <span class="stack-item__dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>BoxToken.weight_bps</strong>
+                    <p>Each token’s share of the box in basis points, used by generated artwork and clients.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3 style="margin: 0 0 10px; font-size: 14px">Instructions</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Instruction</th><th>What it does</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>initialize_config</td>
+                      <td>Creates <code>GlobalConfig</code> with admin and backend authority.</td>
+                    </tr>
+                    <tr>
+                      <td>create_box</td>
+                      <td>Mints the Token-2022 NFT to the buyer, moves the basket into vault ATAs owned by <code>BoxState</code>, writes value/duration/start_ts/seed.</td>
+                    </tr>
+                    <tr>
+                      <td>claim_vested</td>
+                      <td>Walks every token, recomputes its curve on-chain and transfers everything vested since the last claim.</td>
+                    </tr>
+                    <tr>
+                      <td>place_bid</td>
+                      <td>Escrows SOL in a per-bidder <code>BidState</code> PDA; outbidding refunds the difference.</td>
+                    </tr>
+                    <tr>
+                      <td>accept_bid</td>
+                      <td>Moves the NFT to the bidder, escrow to the seller, closes the bid PDA.</td>
+                    </tr>
+                    <tr>
+                      <td>cancel_bid</td>
+                      <td>Refunds the bidder and closes their bid PDA.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h3 style="margin: 22px 0 10px; font-size: 14px">Vesting curve</h3>
+              <div class="panel">
+                <p style="margin: 0; color: var(--text-muted); font-size: 13px">
+                  Five seeded segments joined with straight lines: durations 1–9 units of the
+                  window, amounts 0–9 units of supply. Non-decreasing by construction, starts at
+                  zero and lands exactly on the token’s total when the window closes. The curve is
+                  derived from <code>sha256(seed ‖ index)</code>, so every token in a box unlocks
+                  differently and no two boxes look alike.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- API                                                               -->
+      <!-- ================================================================ -->
+      <section class="section" id="api">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">API surface</span>
+              <h2>Everything the client and smoke test use</h2>
+            </div>
+            <p>
+              Dev routes call Surfpool cheatcodes through the server so the browser never needs
+              direct cheatcode access; they are off unless <code>DEV_TOOLS=true</code>.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Path</th>
+                  <th>Auth</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/health</td><td>—</td><td>Liveness and uptime.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/config</td><td>—</td><td>Program id, limits, cluster, swap provider, dev-tools/faucet flags.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/auth/nonce?wallet=</td><td>—</td><td>CAIP-122 challenge.</td></tr>
+                <tr><td><span class="tag tag--amber">POST</span></td><td>/api/auth/verify</td><td>—</td><td>Verify Ed25519 signature, issue JWT.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/auth/me</td><td>JWT</td><td>Wallet and balance.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/categories</td><td>—</td><td>CoinGecko categories (10 min cache, fallback).</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/categories/:id/tokens</td><td>—</td><td>Tradable Solana tokens and community vote for a category.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/prices/sol</td><td>—</td><td>SOL/EUR and SOL/USD.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/tokens?mints=</td><td>—</td><td>Symbols, logos and USD prices for box/wallet tokens.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/tokens/search?q=</td><td>—</td><td>Token picker search by symbol/name, by liquidity (Jupiter list).</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/tokens/:mint/profile</td><td>—</td><td>CoinGecko token detail in euro for the popover.</td></tr>
+                <tr><td><span class="tag tag--amber">POST</span></td><td>/api/boxes/plan</td><td>JWT</td><td>Roll a box: category strategies or <code>tokens[]</code>; returns swaps + create_box sequence.</td></tr>
+                <tr><td><span class="tag tag--amber">POST</span></td><td>/api/boxes/prepare</td><td>JWT</td><td>Legacy path that returns a co-signed swap + create_box transaction.</td></tr>
+                <tr><td><span class="tag tag--amber">POST</span></td><td>/api/boxes/finalize</td><td>JWT</td><td>Co-sign <code>create_box</code> for a mint generated in the browser.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/marketplace</td><td>—</td><td>Every box with tokens, valuations, unlock progress and bids.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/boxes/:nftMint</td><td>—</td><td>One box with vesting details.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/boxes/:nftMint/image.svg</td><td>—</td><td>Generated animated case artwork.</td></tr>
+                <tr><td><span class="tag tag--cyan">GET</span></td><td>/api/dev/signer</td><td>dev</td><td>Seeded test wallet (private key) for scripting.</td></tr>
+                <tr><td><span class="tag tag--amber">POST</span></td><td>/api/dev/airdrop</td><td>dev / faucet</td><td>Airdrop SOL on the throwaway validator.</td></tr>
+                <tr><td><span class="tag tag--amber">POST</span></td><td>/api/dev/time-travel</td><td>dev</td><td>Advance Surfpool’s clock.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="split" style="margin-top: 16px">
+            <div class="panel">
+              <h3>External dependencies &amp; fallbacks</h3>
+              <ul>
+                <li><strong>CoinGecko</strong> — categories, prices, mint catalogues, community votes. Fails over to a static Solana dataset marked <code>source: "fallback"</code> and labelled “offline”; sentiment is refused rather than faked. Every live surface carries attribution.</li>
+                <li><strong>Jupiter</strong> — quotes, swap instructions and the verified token picker list. <code>SWAP_PROVIDER=auto</code> degrades to demo SPL tokens; <code>jupiter</code> fails loudly; <code>mock</code> is fully offline.</li>
+                <li><strong>Surfpool</strong> — local validator forking mainnet, cloning accounts and DEX pools on demand. No real funds; the chain is in-memory and disposable.</li>
+              </ul>
+            </div>
+            <div class="panel">
+              <h3>Resilience &amp; indexing</h3>
+              <ul>
+                <li><code>getProgramAccounts</code> scans decode with Borsh and serve a short-lived in-memory index; a failed scan serves the last good snapshot and retries.</li>
+                <li>CoinGecko requests retry three times with backoff and a 15s timeout; caches are 10 minutes for metadata and 60s for prices.</li>
+                <li>Plans are cached for 5 minutes with a reroll limit; box names persist in <code>data/box-names.json</code>.</li>
+                <li>Box-detail polling is guarded so slow scans do not pile up, and a shared index cache backs the marketplace.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Run & deploy                                                      -->
+      <!-- ================================================================ -->
+      <section class="section" id="deploy">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">Run &amp; deploy</span>
+              <h2>Local stack to hosted demo</h2>
+            </div>
+            <p>
+              Everything runs with Docker Compose; the hosted path adds a gateway, rate limits,
+              RPC method allowlist and Coolify/Caddy routing.
+            </p>
+          </div>
+
+          <div class="split">
+            <div class="code-card">
+              <div class="code-card__head">
+                <span>Local stack</span>
+                <span class="mono-dim">docker compose up --build</span>
+              </div>
+              <pre><span class="c"># first run: copy env and set a session secret</span>
+cp .env.example .env
+JWT_SECRET=$(openssl rand -hex 32)  <span class="c"># add to .env</span>
+
+docker compose up --build
+
+<span class="c"># services</span>
+client      http://localhost:5173
+api         http://localhost:3001
+surfpool    http://localhost:8899  (ws 8900)
+program     9vSvZpgxyPmox8WnyKYSD9GneWqt7HtgEx28hAtdPLjU
+
+<span class="c"># verify the whole product</span>
+curl -s http://localhost:3001/api/health
+docker compose exec server bun run scripts/smoke.ts</pre>
+            </div>
+
+            <div class="code-card">
+              <div class="code-card__head">
+                <span>Hosted demo</span>
+                <span class="mono-dim">Coolify / PaaS</span>
+              </div>
+              <pre><span class="c"># compose file: /docker-compose.coolify.yml</span>
+<span class="c"># env: DEMO_HOST, JWT_SECRET, optional API keys</span>
+
+<span class="c"># what the hosted path changes</span>
+✓ DEV_TOOLS=false        no signer/time-travel routes
+✓ FAUCET_ENABLED=true    10 SOL per call, rate limited
+✓ gateway allowlist      read + sendTransaction only
+✓ per-IP rate limits     120 req/min API, 600 req/min RPC
+✓ keys split             provider key only in deployer
+✓ HTTPS                  required for WebCrypto SIWS
+✓ VITE_RPC_URL=/rpc      baked into the bundle
+
+<span class="c"># prebuilt artifact deploys (fast)</span>
+ANCHOR_BUILD_TARGET=prebuilt
+bash anchor/scripts/build-artifacts.sh</pre>
+            </div>
+          </div>
+
+          <div class="split" style="margin-top: 16px">
+            <div class="panel">
+              <h3>Deployment notes</h3>
+              <ul>
+                <li><strong>Pinned program ID.</strong> The committed artifact (<code>anchor/artifacts/</code>) records the program ID; the prebuilt stage refuses a mismatched checkout and the deployer refuses a keypair for another address.</li>
+                <li><strong>One-shot deployer.</strong> <code>anchor-deployer</code> builds/deploys the program, initialises config, then exits 0 — Coolify listing it as “exited” is by design.</li>
+                <li><strong>Every redeploy wipes the chain.</strong> Surfpool is in-memory; the app comes back with zero boxes and the same program ID.</li>
+                <li><strong>Demo clock.</strong> A cron (or the server’s <code>DEMO_CLOCK_ENABLED</code>) advances chain time one day per minute for 30 ticks; the laptop script then wipes and reseeds.</li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <h3>Stack shape</h3>
+              <div class="stack-list">
+                <div class="stack-item">
+                  <span class="stack-item__dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>docker-compose.yml</strong>
+                    <p>surfpool · anchor-deployer · server · client, publishing dev ports on a laptop.</p>
+                  </div>
+                </div>
+                <div class="stack-item">
+                  <span class="stack-item__dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>docker-compose.demo.yml</strong>
+                    <p>Caddy TLS in front, only 80/443 published, gateway fronts <code>/api</code> and <code>/rpc</code>.</p>
+                  </div>
+                </div>
+                <div class="stack-item">
+                  <span class="stack-item__dot" aria-hidden="true"></span>
+                  <div>
+                    <strong>docker-compose.coolify.yml</strong>
+                    <p>Self-contained PaaS stack; nginx is the only router inside, domain on the client service.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Verification & limitations                                        -->
+      <!-- ================================================================ -->
+      <section class="section" id="verified">
+        <div class="wrap">
+          <div class="section__head">
+            <div>
+              <span class="eyebrow eyebrow--plain">Verified state</span>
+              <h2>What the smoke test drives — and what is still rough</h2>
+            </div>
+            <p>
+              The smoke test runs against the live stack and covers wallet funding through a bid
+              sale where the buyer harvests a box it never held.
+            </p>
+          </div>
+
+          <div class="two-col">
+            <div class="panel">
+              <h3>Smoke test coverage</h3>
+              <ul class="checklist">
+                <li>Wallet funding</li>
+                <li>SIWS challenge → signature → JWT</li>
+                <li>CoinGecko category → 3–4 token box</li>
+                <li>Jupiter quotes + swap instructions</li>
+                <li>Prepared transaction sequence</li>
+                <li><code>create_box</code> mints NFT, escrows vault</li>
+                <li>Tokens visible right after mint</li>
+                <li>Unlock clock starts at mint</li>
+                <li>Little vests in the first seconds</li>
+                <li>Harvest releases vested amounts</li>
+                <li><code>place_bid</code> escrows SOL, indexer shows it</li>
+                <li><code>cancel_bid</code> refunds and clears</li>
+                <li><code>accept_bid</code> moves NFT + escrow</li>
+                <li>Buyer harvests a box it won</li>
+              </ul>
+              <p style="margin: 14px 0 0; font-size: 12px; color: var(--text-dim)">
+                Also documented in <code>POTENTIAL_ISSUES.md</code>: false “failed” UI after a
+                transaction lands, plans dropped before confirmation, non-atomic setup
+                transactions, bare Token-2022 mints, reroll/cherry-pick gaps, and older
+                <code>/api/boxes/prepare</code> path.
+              </p>
+            </div>
+
+            <div class="panel">
+              <h3>Known limitations</h3>
+              <ul>
+                <li>Surfpool accounts are in-memory: <code>docker compose down</code> discards the chain and boxes.</li>
+                <li>Box composition, value, category, duration and seed are public from mint — there is no privacy claim.</li>
+                <li>The “NFT” is a plain Token-2022 mint with no metadata extension; metadata lives in <code>BoxState</code> and the API.</li>
+                <li>Bid acceptance is first-come; other bidders keep escrow until they cancel. No auction deadline.</li>
+                <li>The program is unaudited; account constraints are the only guard.</li>
+                <li>The hosted demo deliberately disables dev routes and Surfpool cheatcodes; the clock stops at its tick cap rather than wiping the chain.</li>
+              </ul>
+              <h3 style="margin-top: 20px">Security posture</h3>
+              <ul>
+                <li>No keys in the repo: provider, backend-authority and test keys are generated on first run and gitignored.</li>
+                <li>Provider/upgrade key lives on a volume mounted only into the deployer; API gets backend authority only.</li>
+                <li>Gateway JSON-RPC allowlist keeps <code>surfnet_*</code>, <code>requestAirdrop</code> and resets away from public RPC.</li>
+                <li><code>JWT_SECRET</code> must be set in production; otherwise sessions die on restart.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer__grid">
+        <div>
+          <div class="footer__brand">
+            <span class="brand__mark" aria-hidden="true" style="width: 24px; height: 24px">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                <path d="m3.3 7 8.7 5 8.7-5" />
+                <path d="M12 22V12" />
+              </svg>
+            </span>
+            Twisted Mystery Box
+          </div>
+          <p>
+            Static project archive generated from the live build at
+            <code>twistedbox.app</code> before shutdown. Screenshots were captured by driving the
+            real app: local wallet, category roll, five signatures, minted box, box detail and a
+            bid on another box. No backend is required to view this page.
+          </p>
+          <p>
+            Market data by CoinGecko · swaps and token list by Jupiter · local validator by
+            Surfpool.
+          </p>
+        </div>
+        <div class="footer__links">
+          <a href="../README.md">README.md</a>
+          <a href="../POTENTIAL_ISSUES.md">POTENTIAL_ISSUES.md</a>
+          <a href="../PLAN.md">PLAN.md</a>
+          <a href="https://github.com/howard-software/twisted-mystery-box" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a href="#top">Back to top ↑</a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Lightbox -->
+    <div class="lightbox" id="lightbox" data-open="false" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+      <div class="lightbox__frame">
+        <button class="lightbox__close" type="button" aria-label="Close preview">✕</button>
+        <img id="lightbox-img" src="" alt="" />
+        <div class="lightbox__bar">
+          <span><strong id="lightbox-title"></strong> · <span id="lightbox-caption"></span></span>
+          <span class="mono-dim">Esc to close</span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Mobile nav
+      const navToggle = document.querySelector(".nav-toggle");
+      const topnav = document.getElementById("topnav");
+      navToggle?.addEventListener("click", () => {
+        const open = topnav.getAttribute("data-open") === "true";
+        topnav.setAttribute("data-open", String(!open));
+        navToggle.setAttribute("aria-expanded", String(!open));
+      });
+      topnav?.addEventListener("click", (event) => {
+        if (event.target.closest("a")) {
+          topnav.setAttribute("data-open", "false");
+          navToggle?.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      // Lightbox
+      const lightbox = document.getElementById("lightbox");
+      const lightboxImg = document.getElementById("lightbox-img");
+      const lightboxTitle = document.getElementById("lightbox-title");
+      const lightboxCaption = document.getElementById("lightbox-caption");
+      const closeLightbox = () => {
+        lightbox.setAttribute("data-open", "false");
+        lightboxImg.src = "";
+        document.body.style.overflow = "";
+      };
+      document.querySelectorAll("[data-lightbox]").forEach((trigger) => {
+        trigger.addEventListener("click", () => {
+          lightboxImg.src = trigger.dataset.lightbox;
+          lightboxImg.alt = trigger.dataset.title || "";
+          lightboxTitle.textContent = trigger.dataset.title || "";
+          lightboxCaption.textContent = trigger.dataset.caption || "";
+          lightbox.setAttribute("data-open", "true");
+          document.body.style.overflow = "hidden";
+        });
+      });
+      lightbox?.addEventListener("click", (event) => {
+        if (event.target === lightbox || event.target.closest(".lightbox__close")) closeLightbox();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeLightbox();
+      });
+    </script>
+  </body>
+</html>
