@@ -22,7 +22,8 @@ The screenshots are taken against the local stack with a seeded box; the numbers
 demo clock runs.
 
 A full static project showcase — walkthrough gallery captured from the hosted demo, architecture,
-API reference and deployment notes — lives in [`showcase/index.html`](showcase/index.html).
+API reference and deployment notes — lives in [`showcase/index.html`](showcase/index.html) and is
+deployed to GitHub Pages at <https://howard-software.github.io/twisted-mystery-box/>.
 
 ---
 
